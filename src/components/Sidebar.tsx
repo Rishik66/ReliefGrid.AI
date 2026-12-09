@@ -25,6 +25,7 @@ interface SidebarProps {
   lowStockCount: number;
   offlineMapsCount: number;
   selectedDisaster: DisasterId;
+  onSelectDisaster: (id: DisasterId) => void;
   onSelectDisasterAndOpenGuide: (id: DisasterId) => void;
 }
 
@@ -38,8 +39,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
   lowStockCount,
   offlineMapsCount,
   selectedDisaster,
+  onSelectDisaster,
   onSelectDisasterAndOpenGuide,
 }) => {
+  const activeGuide =
+    SAFETY_GUIDES.find((g) => g.id === selectedDisaster) ?? SAFETY_GUIDES[0];
   const navItems: {
     id: NavSection;
     label: string;
@@ -157,15 +161,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <span>Settings</span>
             </span>
           </button>
-        </nav>
 
-        <div className="sidebar-footer">
-          <div className="demo-sidebar-note">
+          {/* Interactive Disaster Safety Instructions directly inside the Sidebar */}
+          <div className="nav-section-label" style={{ marginTop: 12 }}>
+            Safety Instructions
+          </div>
+          <div className="sidebar-safety-card" aria-label="Area Disaster Safety Instructions">
             <label
               htmlFor="sidebar-disaster-select"
-              style={{ display: 'block', fontWeight: 700, marginBottom: 6 }}
+              style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#f8fafc' }}
             >
-              Disaster in Your Area
+              Select Disaster in Your Area
             </label>
             <select
               id="sidebar-disaster-select"
@@ -178,18 +184,47 @@ export const Sidebar: React.FC<SidebarProps> = ({
               }}
               value={selectedDisaster}
               onChange={(e) => {
-                onSelectDisasterAndOpenGuide(e.target.value as DisasterId);
-                onCloseMobile();
+                onSelectDisaster(e.target.value as DisasterId);
               }}
             >
               {SAFETY_GUIDES.map((g) => (
                 <option key={g.id} value={g.id}>
-                  {g.shortLabel}
+                  {g.name}
                 </option>
               ))}
             </select>
+
+            <ol className="sidebar-safety-steps">
+              {activeGuide.doNow.map((step, idx) => (
+                <li key={`${activeGuide.id}-sb-${idx}`}>{step}</li>
+              ))}
+            </ol>
+
+            {activeGuide.doNotDo[0] && (
+              <div className="sidebar-safety-warn">
+                <strong>Avoid:</strong> {activeGuide.doNotDo[0]}
+              </div>
+            )}
+
+            <button
+              type="button"
+              className="btn btn-sm"
+              style={{
+                width: '100%',
+                justifyContent: 'center',
+                background: '#1e293b',
+                color: '#f8fafc',
+                borderColor: '#334155',
+              }}
+              onClick={() => {
+                onSelectDisasterAndOpenGuide(selectedDisaster);
+                onCloseMobile();
+              }}
+            >
+              Open Full Safety Checklist →
+            </button>
           </div>
-        </div>
+        </nav>
       </aside>
     </>
   );

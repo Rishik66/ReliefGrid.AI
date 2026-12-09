@@ -151,6 +151,7 @@ export function App() {
         lowStockCount={incData.lowStockCount}
         offlineMapsCount={offlineMapsCount}
         selectedDisaster={selectedDisaster}
+        onSelectDisaster={(id) => handleSelectDisaster(id, false)}
         onSelectDisasterAndOpenGuide={(id) => handleSelectDisaster(id, true)}
       />
 

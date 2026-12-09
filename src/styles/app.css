@@ -185,6 +185,39 @@ button {
   padding: 8px 10px;
 }
 
+.sidebar-safety-card {
+  margin-top: 10px;
+  padding: 10px;
+  border-radius: var(--radius-md);
+  background: rgba(15, 118, 110, 0.14);
+  border: 1px solid rgba(45, 212, 191, 0.28);
+  color: #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sidebar-safety-steps {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 11.5px;
+  line-height: 1.38;
+  color: #e2e8f0;
+}
+
+.sidebar-safety-warn {
+  font-size: 11px;
+  line-height: 1.35;
+  color: #fecaca;
+  background: rgba(153, 27, 27, 0.28);
+  border: 1px solid rgba(254, 202, 202, 0.25);
+  border-radius: var(--radius-sm);
+  padding: 6px 8px;
+}
+
 /* Main Content Area */
 .main-area {
   flex: 1;
