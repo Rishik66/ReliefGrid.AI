@@ -297,7 +297,7 @@ export const SchematicMap: React.FC<SchematicMapProps> = ({
           Riverbend Basin Channel (Schematic)
         </text>
 
-        {/* Hazard Zones */}
+        {/* Hazard Zone Polygons (rendered under routes/nodes) */}
         {layers.hazards &&
           hazards.map((hz) => {
             const pts = hz.polygon.map((p) => `${p.x},${p.y}`).join(' ');
@@ -308,18 +308,6 @@ export const SchematicMap: React.FC<SchematicMapProps> = ({
                 ? 'rgba(217, 119, 6, 0.2)'
                 : 'rgba(245, 158, 11, 0.14)';
             const stroke = isCrit ? '#b91c1c' : '#b45309';
-            // Quadrant-aware label placement so hazard badges do not collide with closed road labels or vehicles
-            const labelPos =
-              hz.id === 'HZ-01'
-                ? { x: hz.center.x - 62, y: hz.center.y + 34 }
-                : hz.id === 'HZ-02'
-                  ? { x: hz.center.x + 28, y: hz.center.y + 34 }
-                  : hz.id.startsWith('HZ-CRISIS-')
-                    ? { x: hz.center.x + 12, y: hz.center.y + 34 }
-                    : hz.center;
-
-            const labelText = `${hz.id}: ${hz.hazardType}`;
-            const boxW = Math.max(124, Math.round(labelText.length * 6.5));
 
             return (
               <g
@@ -335,27 +323,6 @@ export const SchematicMap: React.FC<SchematicMapProps> = ({
                   strokeWidth="2"
                   strokeDasharray="6 4"
                 />
-                <rect
-                  x={labelPos.x - boxW / 2}
-                  y={labelPos.y - 11}
-                  width={boxW}
-                  height="22"
-                  rx="4"
-                  fill="#ffffff"
-                  fillOpacity="0.94"
-                  stroke={stroke}
-                  strokeWidth="1"
-                />
-                <text
-                  x={labelPos.x}
-                  y={labelPos.y + 4}
-                  textAnchor="middle"
-                  fontSize="10.5"
-                  fontWeight="700"
-                  fill={stroke}
-                >
-                  {labelText}
-                </text>
               </g>
             );
           })}
@@ -538,26 +505,34 @@ export const SchematicMap: React.FC<SchematicMapProps> = ({
                   <circle r="4" fill="#ffffff" />
                 </>
               )}
-              <rect
-                x={isDepot ? -58 : -68}
-                y={isDepot ? -32 : -28}
-                width="136"
-                height="15"
-                rx="3"
-                fill="#ffffff"
-                fillOpacity="0.94"
-                stroke="#cbd5e1"
-              />
-              <text
-                x={isDepot ? 10 : 0}
-                y={isDepot ? -21.5 : -17.5}
-                textAnchor="middle"
-                fontSize="10"
-                fontWeight="700"
-                fill="#0f172a"
-              >
-                {loc.name.length > 23 ? `${loc.name.slice(0, 21)}…` : loc.name}
-              </text>
+              {(() => {
+                const labelCenterX = isDepot ? -14 : 0;
+                const labelW = Math.max(124, Math.round(loc.name.length * 6.3) + 18);
+                return (
+                  <>
+                    <rect
+                      x={labelCenterX - labelW / 2}
+                      y={isDepot ? -33 : -29}
+                      width={labelW}
+                      height="17"
+                      rx="4"
+                      fill="#ffffff"
+                      fillOpacity="0.96"
+                      stroke="#cbd5e1"
+                    />
+                    <text
+                      x={labelCenterX}
+                      y={isDepot ? -21.5 : -17.5}
+                      textAnchor="middle"
+                      fontSize="10"
+                      fontWeight="700"
+                      fill="#0f172a"
+                    >
+                      {loc.name}
+                    </text>
+                  </>
+                );
+              })()}
             </g>
           );
         })}
@@ -589,25 +564,33 @@ export const SchematicMap: React.FC<SchematicMapProps> = ({
                 <text y="3.5" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#ffffff">
                   S
                 </text>
-                <rect
-                  x="-64"
-                  y="14"
-                  width="128"
-                  height="15"
-                  rx="3"
-                  fill="#ffffff"
-                  fillOpacity="0.92"
-                  stroke="#cbd5e1"
-                />
-                <text
-                  y="24.5"
-                  textAnchor="middle"
-                  fontSize="9.5"
-                  fontWeight="700"
-                  fill={fill}
-                >
-                  {sup.name.split(' ').slice(0, 2).join(' ')} ({sup.operatingStatus})
-                </text>
+                {(() => {
+                  const supLabel = `${sup.name} (${sup.operatingStatus})`;
+                  const supW = Math.max(136, Math.round(supLabel.length * 5.8) + 18);
+                  return (
+                    <>
+                      <rect
+                        x={-supW / 2}
+                        y="14"
+                        width={supW}
+                        height="17"
+                        rx="4"
+                        fill="#ffffff"
+                        fillOpacity="0.96"
+                        stroke="#cbd5e1"
+                      />
+                      <text
+                        y="25.5"
+                        textAnchor="middle"
+                        fontSize="9.5"
+                        fontWeight="700"
+                        fill={fill}
+                      >
+                        {supLabel}
+                      </text>
+                    </>
+                  );
+                })()}
               </g>
             );
           })}
@@ -651,6 +634,55 @@ export const SchematicMap: React.FC<SchematicMapProps> = ({
                   fill="#ffffff"
                 >
                   {veh.id}
+                </text>
+              </g>
+            );
+          })}
+
+        {/* Top-Layer Hazard Text Pills (routes pass cleanly underneath) */}
+        {layers.hazards &&
+          hazards.map((hz) => {
+            const isCrit = hz.severity === 'critical';
+            const stroke = isCrit ? '#b91c1c' : '#b45309';
+            const labelPos =
+              hz.id === 'HZ-01'
+                ? { x: hz.center.x - 62, y: hz.center.y + 34 }
+                : hz.id === 'HZ-02'
+                  ? { x: hz.center.x + 28, y: hz.center.y + 34 }
+                  : hz.id.startsWith('HZ-CRISIS-')
+                    ? { x: hz.center.x + 12, y: hz.center.y + 34 }
+                    : hz.center;
+
+            const labelText = `${hz.id}: ${hz.hazardType}`;
+            const boxW = Math.max(132, Math.round(labelText.length * 6.5) + 16);
+
+            return (
+              <g
+                key={`${hz.id}-label`}
+                data-map-interactive="true"
+                style={{ cursor: 'pointer' }}
+                onClick={() => setSelected({ kind: 'hazard', data: hz })}
+              >
+                <rect
+                  x={labelPos.x - boxW / 2}
+                  y={labelPos.y - 12}
+                  width={boxW}
+                  height="24"
+                  rx="5"
+                  fill="#ffffff"
+                  fillOpacity="0.98"
+                  stroke={stroke}
+                  strokeWidth="1.25"
+                />
+                <text
+                  x={labelPos.x}
+                  y={labelPos.y + 4}
+                  textAnchor="middle"
+                  fontSize="10.5"
+                  fontWeight="700"
+                  fill={stroke}
+                >
+                  {labelText}
                 </text>
               </g>
             );

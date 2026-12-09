@@ -93,6 +93,16 @@ const QUICK_PROMPTS = [
   'Open offline city map downloader',
 ];
 
+function renderFormattedMessage(text: string): React.ReactNode {
+  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return <strong key={idx}>{part.slice(2, -2)}</strong>;
+    }
+    return part.replace(/\*\*/g, '');
+  });
+}
+
 export const AgentsView: React.FC<AgentsViewProps> = ({
   incident,
   hazards,
@@ -404,7 +414,9 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
                     </span>
                   )}
                 </div>
-                <div style={{ fontSize: 13.5, whiteSpace: 'pre-wrap' }}>{turn.text}</div>
+                <div style={{ fontSize: 13.5, whiteSpace: 'pre-wrap' }}>
+                  {renderFormattedMessage(turn.text)}
+                </div>
 
                 {turn.actions && turn.actions.length > 0 && (
                   <div className="stack-list" style={{ marginTop: 6 }}>
