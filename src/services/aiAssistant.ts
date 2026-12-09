@@ -214,13 +214,27 @@ export function runBuiltInAssistant(
     };
   }
 
-  if (q.includes('truck') || q.includes('van') || q.includes('assign') || q.includes('driver') || q.includes('deliver')) {
-    const needsDriver = ws.deliveries.find(
-      (d) => d.status === 'Unassigned' || d.status === 'Awaiting Approval',
-    );
+  // Smart truck / destination matching (also detects specific destinations mentioned in the question)
+  const mentionedDelivery = ws.deliveries.find((d) =>
+    q.includes(d.destinationName.toLowerCase().split(' ')[0]),
+  );
+
+  if (
+    mentionedDelivery ||
+    q.includes('truck') ||
+    q.includes('van') ||
+    q.includes('assign') ||
+    q.includes('driver') ||
+    q.includes('deliver')
+  ) {
+    const needsDriver =
+      mentionedDelivery ??
+      ws.deliveries.find(
+        (d) => d.status === 'Unassigned' || d.status === 'Awaiting Approval',
+      );
     const openSups = ws.suppliers.filter((s) => s.operatingStatus !== 'Closed');
 
-    if (needsDriver && freeTrucks.length > 0) {
+    if (needsDriver && freeTrucks.length > 0 && !needsDriver.vehicleId) {
       const fitTruck =
         freeTrucks.find((v) => v.maxCapacityKg >= needsDriver.totalWeightKg) ??
         freeTrucks[0];
@@ -241,23 +255,32 @@ export function runBuiltInAssistant(
           id: `ACT-${Date.now()}-2`,
           type: 'assign-dispatch',
           title: `Send ${fitTruck.callsign} from ${fitSupplier.name} to ${needsDriver.destinationName}`,
-          summary: `Delivers ${needsDriver.totalWeightKg} kg (fits inside ${fitTruck.callsign}'s ${fitTruck.maxCapacityKg} kg limit).`,
+          summary: `Delivers ${needsDriver.totalWeightKg} kg on unblocked roads (fits ${fitTruck.callsign}'s ${fitTruck.maxCapacityKg} kg limit).`,
           deliveryId: needsDriver.id,
           supplierId: fitSupplier.id,
           vehicleId: fitTruck.id,
           status: 'pending',
         });
       }
+    } else if (needsDriver && needsDriver.routeRisk === 'Blocked') {
+      actions.push({
+        id: `ACT-${Date.now()}-reroute-dest`,
+        type: 'reroute-delivery',
+        title: `Reroute ${needsDriver.id} (${needsDriver.destinationName}) around closed roads`,
+        summary: 'Moves this delivery onto open outer roads avoiding flood closures.',
+        deliveryId: needsDriver.id,
+        status: 'pending',
+      });
     }
 
     return {
       source: 'builtin',
-      provider: 'Built-in ReliefGrid Assistant',
+      provider: 'Answered via Local Offline Engine',
       reply: `You have ${freeTrucks.length} free truck${freeTrucks.length === 1 ? '' : 's'} (${
-        freeTrucks.map((v) => v.callsign).join(', ') || 'none'
+        freeTrucks.map((v) => `${v.callsign} (${v.maxCapacityKg}kg)`).join(', ') || 'none'
       }) and ${waiting.length} delivery request${waiting.length === 1 ? '' : 's'} waiting.${
         actions.length > 0
-          ? ' I matched a truck and warehouse below — click Approve when you are ready.'
+          ? ' I matched an unblocked route and valid load below — click Approve when you are ready.'
           : ''
       }`,
       proposedActions: actions,
@@ -321,7 +344,18 @@ export function runBuiltInAssistant(
 export async function askReliefGridAssistant(
   question: string,
   ws: AssistantWorkspaceInput,
+  options?: { forceOffline?: boolean; timeoutMs?: number },
 ): Promise<AssistantReply> {
+  const isBrowserOffline =
+    typeof navigator !== 'undefined' && navigator.onLine === false;
+
+  if (options?.forceOffline || isBrowserOffline) {
+    return {
+      ...runBuiltInAssistant(question, ws),
+      provider: 'Answered via Local Offline Engine',
+    };
+  }
+
   const payload = {
     message: question,
     context: {
@@ -382,11 +416,18 @@ export async function askReliefGridAssistant(
     },
   };
 
+  const controller = new AbortController();
+  const timeoutMs = options?.timeoutMs ?? 8000;
+  const timeoutHandle = globalThis.setTimeout(() => {
+    controller.abort();
+  }, timeoutMs);
+
   try {
     const res = await fetch('/api/ai-assistant', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
+      signal: controller.signal,
     });
     if (res.ok) {
       const data = (await res.json()) as {
@@ -409,8 +450,13 @@ export async function askReliefGridAssistant(
       }
     }
   } catch {
-    // Fallback cleanly to built-in assistant when offline or local dev
+    // Fallback cleanly to deterministic local rule engine on timeout, rate-limit, or offline
+  } finally {
+    globalThis.clearTimeout(timeoutHandle);
   }
 
-  return runBuiltInAssistant(question, ws);
+  return {
+    ...runBuiltInAssistant(question, ws),
+    provider: 'Answered via Local Offline Engine',
+  };
 }

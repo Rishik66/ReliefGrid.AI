@@ -6,6 +6,7 @@ import {
   evaluateRouteSafety,
   nowUtcLabel,
   runDemoScenarioCycle,
+  runEmergencyCrisisSimulation,
   validateOrderDraft,
   validateVehicleAssignment,
 } from '../engine/coordinationEngine';
@@ -65,6 +66,9 @@ export function useReliefStore() {
   const [focusedRecordId, setFocusedRecordId] = useState<string | null>(null);
   const [isLoadingView, setIsLoadingView] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const [offlineMode, setOfflineMode] = useState(false);
+  const [queuedSyncCount, setQueuedSyncCount] = useState(0);
+  const [crisisBanner, setCrisisBanner] = useState<string | null>(null);
   const [supabaseStatus, setSupabaseStatus] = useState<SupabaseSyncStatus>({
     configured: isSupabaseConfigured,
     connected: false,
@@ -75,6 +79,14 @@ export function useReliefStore() {
     error: null,
   });
   const skipNextCloudSave = useRef(false);
+  const prevLogLenRef = useRef(state.activityLog.length);
+
+  useEffect(() => {
+    if (offlineMode && state.activityLog.length > prevLogLenRef.current) {
+      setQueuedSyncCount((q) => q + (state.activityLog.length - prevLogLenRef.current));
+    }
+    prevLogLenRef.current = state.activityLog.length;
+  }, [offlineMode, state.activityLog.length]);
 
   useEffect(() => {
     try {
@@ -146,6 +158,68 @@ export function useReliefStore() {
       'Checked roads, stock, and trucks. A new suggestion is ready for you to review.',
     );
   }, [pushToast]);
+
+  const simulateEmergencyEvent = useCallback(() => {
+    const { nextState, bannerMessage } = runEmergencyCrisisSimulation(state);
+    setState(nextState);
+    setCrisisBanner(bannerMessage);
+    pushToast('warning', bannerMessage);
+  }, [state, pushToast]);
+
+  const dismissCrisisBanner = useCallback(() => {
+    setCrisisBanner(null);
+  }, []);
+
+  const toggleOfflineMode = useCallback(() => {
+    setOfflineMode((wasOffline) => {
+      const nextOffline = !wasOffline;
+      if (nextOffline) {
+        pushToast(
+          'warning',
+          'Offline Mode Test enabled — using Local Cache & Rule Engine.',
+        );
+      } else {
+        setQueuedSyncCount((q) => {
+          if (q > 0) {
+            pushToast(
+              'success',
+              `Back online — synced ${q} queued local update${q === 1 ? '' : 's'}.`,
+            );
+          } else {
+            pushToast('success', 'Back online — cloud services active.');
+          }
+          return 0;
+        });
+      }
+      return nextOffline;
+    });
+  }, [pushToast]);
+
+  const logAuditEvent = useCallback(
+    (action: string, details: string, affectedRecord = 'Workspace', toastText?: string) => {
+      const timeLabel = nowUtcLabel();
+      setState((prev) => ({
+        ...prev,
+        activityLog: [
+          {
+            id: `LOG-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+            incidentId: prev.activeIncidentId,
+            timestampLabel: timeLabel,
+            actor: prev.operator.name,
+            actorType: 'operator',
+            severity: 'low',
+            affectedRecord,
+            action,
+            outcome: 'Completed',
+            details: offlineMode ? `${details} (Queued offline)` : details,
+          },
+          ...prev.activityLog,
+        ],
+      }));
+      if (toastText) pushToast('info', toastText);
+    },
+    [offlineMode, pushToast],
+  );
 
   const refreshDemoFeeds = useCallback(() => {
     const timeLabel = nowUtcLabel();
@@ -669,6 +743,8 @@ export function useReliefStore() {
     const fresh = createDemoBaselineState();
     setState(fresh);
     setFocusedRecordId(null);
+    setCrisisBanner(null);
+    setQueuedSyncCount(0);
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
     pushToast('info', 'Restored starter workspace data.');
   }, [pushToast]);
@@ -836,6 +912,9 @@ export function useReliefStore() {
     setFocusedRecordId,
     isLoadingView,
     toasts,
+    offlineMode,
+    queuedSyncCount,
+    crisisBanner,
     supabaseStatus,
     dismissToast,
     navigateTo,
@@ -843,6 +922,10 @@ export function useReliefStore() {
     setOperatorRole,
     acknowledgeAlert,
     triggerDemoScenario,
+    simulateEmergencyEvent,
+    dismissCrisisBanner,
+    toggleOfflineMode,
+    logAuditEvent,
     refreshDemoFeeds,
     decideRecommendation,
     createDraftOrder,

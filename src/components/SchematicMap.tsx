@@ -41,6 +41,7 @@ interface SchematicMapProps {
   height?: number;
   showFullControls?: boolean;
   onNavigateToView?: (view: 'supplies' | 'deliveries' | 'agents', recordId?: string) => void;
+  onRerouteDelivery?: (deliveryId: string) => void;
 }
 
 export const SchematicMap: React.FC<SchematicMapProps> = ({
@@ -57,6 +58,7 @@ export const SchematicMap: React.FC<SchematicMapProps> = ({
   height = 460,
   showFullControls = false,
   onNavigateToView,
+  onRerouteDelivery,
 }) => {
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -306,6 +308,18 @@ export const SchematicMap: React.FC<SchematicMapProps> = ({
                 ? 'rgba(217, 119, 6, 0.2)'
                 : 'rgba(245, 158, 11, 0.14)';
             const stroke = isCrit ? '#b91c1c' : '#b45309';
+            // Quadrant-aware label placement so hazard badges do not collide with closed road labels or vehicles
+            const labelPos =
+              hz.id === 'HZ-01'
+                ? { x: hz.center.x - 62, y: hz.center.y + 34 }
+                : hz.id === 'HZ-02'
+                  ? { x: hz.center.x + 28, y: hz.center.y + 34 }
+                  : hz.id.startsWith('HZ-CRISIS-')
+                    ? { x: hz.center.x + 12, y: hz.center.y + 34 }
+                    : hz.center;
+
+            const labelText = `${hz.id}: ${hz.hazardType}`;
+            const boxW = Math.max(124, Math.round(labelText.length * 6.5));
 
             return (
               <g
@@ -322,25 +336,25 @@ export const SchematicMap: React.FC<SchematicMapProps> = ({
                   strokeDasharray="6 4"
                 />
                 <rect
-                  x={hz.center.x - 56}
-                  y={hz.center.y - 11}
-                  width="112"
+                  x={labelPos.x - boxW / 2}
+                  y={labelPos.y - 11}
+                  width={boxW}
                   height="22"
                   rx="4"
                   fill="#ffffff"
-                  fillOpacity="0.9"
+                  fillOpacity="0.94"
                   stroke={stroke}
                   strokeWidth="1"
                 />
                 <text
-                  x={hz.center.x}
-                  y={hz.center.y + 4}
+                  x={labelPos.x}
+                  y={labelPos.y + 4}
                   textAnchor="middle"
                   fontSize="10.5"
                   fontWeight="700"
                   fill={stroke}
                 >
-                  {hz.id}: {hz.hazardType}
+                  {labelText}
                 </text>
               </g>
             );
@@ -377,17 +391,25 @@ export const SchematicMap: React.FC<SchematicMapProps> = ({
                   strokeLinecap="round"
                 />
                 {rd.status === 'Closed' && (
-                  <g transform={`translate(${midX}, ${midY - 22})`}>
+                  <g
+                    transform={`translate(${
+                      rd.id === 'RD-07'
+                        ? midX + 36
+                        : rd.id === 'RD-06'
+                          ? midX - 24
+                          : midX
+                    }, ${rd.id === 'RD-07' ? midY - 30 : midY - 24})`}
+                  >
                     <circle r="9" fill="#991b1b" stroke="#ffffff" strokeWidth="1.5" />
                     <path d="M -3.5 -3.5 L 3.5 3.5 M 3.5 -3.5 L -3.5 3.5" stroke="#ffffff" strokeWidth="2" />
                     <rect
-                      x="-64"
+                      x="-68"
                       y="-24"
-                      width="128"
+                      width="136"
                       height="14"
                       rx="3"
                       fill="#ffffff"
-                      fillOpacity="0.92"
+                      fillOpacity="0.94"
                       stroke="#fecaca"
                     />
                     <text
@@ -517,17 +539,18 @@ export const SchematicMap: React.FC<SchematicMapProps> = ({
                 </>
               )}
               <rect
-                x="-68"
-                y="-28"
+                x={isDepot ? -58 : -68}
+                y={isDepot ? -32 : -28}
                 width="136"
                 height="15"
                 rx="3"
                 fill="#ffffff"
-                fillOpacity="0.92"
+                fillOpacity="0.94"
                 stroke="#cbd5e1"
               />
               <text
-                y="-17.5"
+                x={isDepot ? 10 : 0}
+                y={isDepot ? -21.5 : -17.5}
                 textAnchor="middle"
                 fontSize="10"
                 fontWeight="700"
@@ -720,6 +743,30 @@ export const SchematicMap: React.FC<SchematicMapProps> = ({
                 <div><strong>Advisory:</strong> {selected.data.closureReason}</div>
               )}
             </div>
+            {selected.data.status !== 'Open' && onNavigateToView && (
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => {
+                    setSelected(null);
+                    onNavigateToView('agents');
+                  }}
+                >
+                  Ask AI for Safe Detour
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => {
+                    setSelected(null);
+                    onNavigateToView('deliveries');
+                  }}
+                >
+                  View Deliveries
+                </button>
+              </div>
+            )}
           </>
         )}
 
@@ -820,45 +867,81 @@ export const SchematicMap: React.FC<SchematicMapProps> = ({
           </>
         )}
 
-        {selected?.kind === 'vehicle' && (
-          <>
-            <StatusBadge
-              label={selected.data.status}
-              tone={
-                selected.data.status === 'Available'
-                  ? 'safe'
-                  : selected.data.status === 'Maintenance'
-                    ? 'danger'
-                    : 'info'
-              }
-            />
-            <div className="list-item-card">
-              <div><strong>Type:</strong> {selected.data.vehicleType}</div>
-              <div><strong>Crew:</strong> {selected.data.crewLabel}</div>
-              <div className="tabular">
-                <strong>Load / Capacity:</strong> {selected.data.currentLoadKg.toLocaleString()} /{' '}
-                {selected.data.maxCapacityKg.toLocaleString()} kg
+        {selected?.kind === 'vehicle' && (() => {
+          const veh = selected.data;
+          const assignedDel = deliveries.find((d) => d.id === veh.assignedDeliveryId);
+          return (
+            <>
+              <StatusBadge
+                label={veh.status}
+                tone={
+                  veh.status === 'Available'
+                    ? 'safe'
+                    : veh.status === 'Maintenance'
+                      ? 'danger'
+                      : 'info'
+                }
+              />
+              <div className="list-item-card">
+                <div><strong>Type:</strong> {veh.vehicleType}</div>
+                <div><strong>Crew:</strong> {veh.crewLabel}</div>
+                <div className="tabular">
+                  <strong>Load / Capacity:</strong> {veh.currentLoadKg.toLocaleString()} /{' '}
+                  {veh.maxCapacityKg.toLocaleString()} kg
+                </div>
+                <div><strong>Location:</strong> {veh.locationLabel}</div>
+                {assignedDel && (
+                  <div className="tabular">
+                    <strong>Assigned Delivery:</strong> {assignedDel.destinationName} (~
+                    {assignedDel.etaMinutesEstimate ?? 'TBD'}m est. · {assignedDel.routeRisk})
+                  </div>
+                )}
+                <div>
+                  <strong>Last Check-in:</strong> {veh.lastPingMinutesAgo}m ago
+                </div>
               </div>
-              <div><strong>Location:</strong> {selected.data.locationLabel}</div>
-              <div>
-                <strong>Last Check-in:</strong> {selected.data.lastPingMinutesAgo}m ago
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {assignedDel && onRerouteDelivery && assignedDel.routeRisk !== 'Safe' && (
+                  <button
+                    type="button"
+                    className="btn btn-safe btn-sm"
+                    onClick={() => {
+                      onRerouteDelivery(assignedDel.id);
+                      setSelected(null);
+                    }}
+                  >
+                    Reassign Safe Route
+                  </button>
+                )}
+                {veh.assignedDeliveryId && onNavigateToView && (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => {
+                      const delId = veh.assignedDeliveryId;
+                      setSelected(null);
+                      onNavigateToView('deliveries', delId);
+                    }}
+                  >
+                    View Delivery ({veh.assignedDeliveryId})
+                  </button>
+                )}
+                {!veh.assignedDeliveryId && onNavigateToView && (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => {
+                      setSelected(null);
+                      onNavigateToView('deliveries');
+                    }}
+                  >
+                    Assign to Delivery
+                  </button>
+                )}
               </div>
-            </div>
-            {selected.data.assignedDeliveryId && onNavigateToView && (
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                onClick={() => {
-                  const delId = selected.data.assignedDeliveryId;
-                  setSelected(null);
-                  onNavigateToView('deliveries', delId);
-                }}
-              >
-                Inspect Assigned Delivery ({selected.data.assignedDeliveryId})
-              </button>
-            )}
-          </>
-        )}
+            </>
+          );
+        })()}
 
         {selected?.kind === 'delivery' && (
           <>
@@ -907,7 +990,19 @@ export const SchematicMap: React.FC<SchematicMapProps> = ({
                 ))}
               </div>
             </div>
-            <div style={{ display: 'flex', gap: 8 }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {onRerouteDelivery && selected.data.routeRisk !== 'Safe' && (
+                <button
+                  type="button"
+                  className="btn btn-safe btn-sm"
+                  onClick={() => {
+                    onRerouteDelivery(selected.data.id);
+                    setSelected(null);
+                  }}
+                >
+                  Reassign Route
+                </button>
+              )}
               {onNavigateToView && (
                 <button
                   type="button"
@@ -918,7 +1013,7 @@ export const SchematicMap: React.FC<SchematicMapProps> = ({
                     onNavigateToView('deliveries', id);
                   }}
                 >
-                  Manage Delivery
+                  View Delivery
                 </button>
               )}
               {orders.find((o) => o.id === selected.data.orderId) && (

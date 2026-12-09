@@ -26,12 +26,21 @@ import {
 
 interface OfflineMapsViewProps {
   onCountChange?: (count: number) => void;
+  offlineMode?: boolean;
+  onToggleOfflineMode?: () => void;
+  onLogAction?: (action: string, details: string, record?: string, toast?: string) => void;
 }
 
-export const OfflineMapsView: React.FC<OfflineMapsViewProps> = ({ onCountChange }) => {
+export const OfflineMapsView: React.FC<OfflineMapsViewProps> = ({
+  onCountChange,
+  offlineMode = false,
+  onToggleOfflineMode,
+  onLogAction,
+}) => {
   const [browserOnline, setBrowserOnline] = useState<boolean>(
     typeof navigator !== 'undefined' ? navigator.onLine : true,
   );
+  const effectiveOnline = browserOnline && !offlineMode;
 
   const [savedMaps, setSavedMaps] = useState<OfflineCityMap[]>([]);
   const [activeOfflineMapId, setActiveOfflineMapId] = useState<string | null>(null);
@@ -77,7 +86,7 @@ export const OfflineMapsView: React.FC<OfflineMapsViewProps> = ({ onCountChange 
     e.preventDefault();
     setOfflineError(null);
     setOfflineNotice(null);
-    if (!browserOnline) {
+    if (!effectiveOnline) {
       setOfflineError(
         'You are offline right now. Connect to the internet to download a new city map, or open one of your saved maps below.',
       );
@@ -118,6 +127,12 @@ export const OfflineMapsView: React.FC<OfflineMapsViewProps> = ({ onCountChange 
           offlineMap.sizeBytes / 1024,
         )} KB). Only you can see it, and it stays saved if you lose internet or close the website.`,
       );
+      onLogAction?.(
+        `Downloaded private offline map: ${offlineMap.cityName}`,
+        `Saved ${Math.round(offlineMap.sizeBytes / 1024)} KB to browser IndexedDB.`,
+        offlineMap.cityName,
+        `Saved "${offlineMap.cityName}" privately on this device.`,
+      );
     } catch (err) {
       setOfflineError(
         err instanceof Error ? err.message : 'Could not download the city map.',
@@ -137,6 +152,7 @@ export const OfflineMapsView: React.FC<OfflineMapsViewProps> = ({ onCountChange 
       setActiveOfflineMapId(remaining[0]?.id ?? null);
     }
     setOfflineNotice(`Removed "${name}" from this device.`);
+    onLogAction?.(`Removed offline map: ${name}`, 'Deleted local map cache.', name, `Removed "${name}" from this device.`);
   };
 
   const handleExportMapJson = (map: OfflineCityMap) => {
@@ -199,10 +215,21 @@ export const OfflineMapsView: React.FC<OfflineMapsViewProps> = ({ onCountChange 
             <strong>Private Offline Maps:</strong> Download your city map while you have internet. Only you can see maps saved on this phone or computer, and they stay saved even after you close the website or lose internet during a disaster.
           </div>
         </div>
-        <StatusBadge
-          label={browserOnline ? 'Internet Connected' : 'Offline Mode'}
-          tone={browserOnline ? 'safe' : 'warn'}
-        />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <StatusBadge
+            label={effectiveOnline ? 'Internet Connected' : 'Offline Mode — Local Cache Active'}
+            tone={effectiveOnline ? 'safe' : 'warn'}
+          />
+          {onToggleOfflineMode && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={onToggleOfflineMode}
+            >
+              {offlineMode ? 'Go Back Online' : 'Offline Mode Test'}
+            </button>
+          )}
+        </div>
       </div>
 
       {offlineError && (
@@ -434,7 +461,7 @@ export const OfflineMapsView: React.FC<OfflineMapsViewProps> = ({ onCountChange 
           <div className="card-body" style={{ padding: 12 }}>
             <OfflineCityMapCanvas
               cityMap={activeOfflineMap}
-              isOfflineOrSimulated={!browserOnline}
+              isOfflineOrSimulated={!effectiveOnline}
               onUpdateLocalMarkers={handleUpdateMarkers}
             />
           </div>

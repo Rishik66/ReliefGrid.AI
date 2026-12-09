@@ -6,6 +6,7 @@ import {
   evaluateRouteSafety,
   getNetAvailableQty,
   runDemoScenarioCycle,
+  runEmergencyCrisisSimulation,
   validateOrderDraft,
   validateVehicleAssignment,
 } from './coordinationEngine';
@@ -90,5 +91,20 @@ describe('ReliefGrid coordinationEngine invariants', () => {
     );
     expect(rejectedState.recommendations.find((r) => r.id === 'REC-01')?.status).toBe('Rejected');
     expect(rejectedState.activityLog[0].outcome).toBe('Rejected');
+  });
+
+  it('simulates an urgent crisis closing an open road, blocking a delivery, and adding an AI detour proposal', () => {
+    const base = createDemoBaselineState();
+    const { nextState, bannerMessage } = runEmergencyCrisisSimulation(base);
+
+    expect(bannerMessage).toContain('North Ridge Road (East)');
+    const closedRd = nextState.roads.find((r) => r.id === 'RD-03');
+    expect(closedRd?.status).toBe('Closed');
+    const del101 = nextState.deliveries.find((d) => d.id === 'DEL-101');
+    expect(del101?.status).toBe('Delayed');
+    expect(del101?.routeRisk).toBe('Blocked');
+    expect(nextState.recommendations.length).toBe(base.recommendations.length + 1);
+    expect(nextState.alerts.length).toBe(base.alerts.length + 1);
+    expect(nextState.activityLog[0].action).toContain('Simulated crisis');
   });
 });

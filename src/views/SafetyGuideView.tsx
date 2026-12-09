@@ -15,6 +15,7 @@ interface SafetyGuideViewProps {
   selectedDisaster: DisasterId;
   onSelectDisaster: (id: DisasterId) => void;
   onNavigate: (view: NavSection) => void;
+  onLogStep?: (action: string, details: string, record?: string, toast?: string) => void;
 }
 
 const CHECKED_STORAGE_KEY = 'reliefgrid.safety.checked.v1';
@@ -23,6 +24,7 @@ export const SafetyGuideView: React.FC<SafetyGuideViewProps> = ({
   selectedDisaster,
   onSelectDisaster,
   onNavigate,
+  onLogStep,
 }) => {
   const [checkedSteps, setCheckedSteps] = useState<Record<string, boolean>>(() => {
     try {
@@ -45,7 +47,16 @@ export const SafetyGuideView: React.FC<SafetyGuideViewProps> = ({
     SAFETY_GUIDES.find((g) => g.id === selectedDisaster) ?? SAFETY_GUIDES[0];
 
   const toggleStep = (key: string) => {
-    setCheckedSteps((prev) => ({ ...prev, [key]: !prev[key] }));
+    const nextDone = !checkedSteps[key];
+    setCheckedSteps((prev) => ({ ...prev, [key]: nextDone }));
+    if (nextDone) {
+      onLogStep?.(
+        `Completed safety step (${guide.shortLabel})`,
+        `Checked off step ${Number(key.split('-').pop() ?? 0) + 1} for ${guide.name}.`,
+        guide.shortLabel,
+        `Saved "${guide.shortLabel}" safety step progress locally.`,
+      );
+    }
   };
 
   const completedCount = guide.doNow.filter(

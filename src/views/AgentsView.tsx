@@ -29,6 +29,7 @@ import type { DisasterId } from '../data/safetyGuides';
 import {
   askReliefGridAssistant,
   checkServerAiStatus,
+  runBuiltInAssistant,
   type AssistantActionProposal,
 } from '../services/aiAssistant';
 import { EmptyPanel, StatusBadge } from '../components/StatusBadge';
@@ -72,6 +73,7 @@ interface AgentsViewProps {
   }) => { ok: boolean; error?: string };
   onOpenSafetyGuide: (disasterId: DisasterId) => void;
   onNavigate: (view: NavSection, recordId?: string) => void;
+  offlineMode?: boolean;
 }
 
 interface ChatTurn {
@@ -114,6 +116,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
   onCreateRequest,
   onOpenSafetyGuide,
   onNavigate,
+  offlineMode = false,
 }) => {
   const [aiServerInfo, setAiServerInfo] = useState<{
     configured: boolean;
@@ -163,7 +166,35 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
     setThinking(true);
 
     try {
-      const reply = await askReliefGridAssistant(q, {
+      const reply = await askReliefGridAssistant(
+        q,
+        {
+          incident,
+          hazards,
+          roads,
+          suppliers,
+          inventory,
+          orders,
+          vehicles,
+          deliveries,
+          locations,
+        },
+        { forceOffline: offlineMode, timeoutMs: 8000 },
+      );
+
+      const assistantTurn: ChatTurn = {
+        id: `a-${Date.now()}`,
+        role: 'assistant',
+        text: reply.reply,
+        sourceLabel:
+          reply.source === 'cloud'
+            ? `Cloud AI (${reply.provider})`
+            : 'Answered via Local Offline Engine',
+        actions: reply.proposedActions,
+      };
+      setChat((prev) => [...prev, assistantTurn]);
+    } catch {
+      const fallback = runBuiltInAssistant(q, {
         incident,
         hazards,
         roads,
@@ -174,18 +205,16 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
         deliveries,
         locations,
       });
-
-      const assistantTurn: ChatTurn = {
-        id: `a-${Date.now()}`,
-        role: 'assistant',
-        text: reply.reply,
-        sourceLabel:
-          reply.source === 'cloud'
-            ? `Cloud AI (${reply.provider})`
-            : 'Built-in Assistant',
-        actions: reply.proposedActions,
-      };
-      setChat((prev) => [...prev, assistantTurn]);
+      setChat((prev) => [
+        ...prev,
+        {
+          id: `a-${Date.now()}`,
+          role: 'assistant',
+          text: fallback.reply,
+          sourceLabel: 'Answered via Local Offline Engine',
+          actions: fallback.proposedActions,
+        },
+      ]);
     } finally {
       setThinking(false);
     }
@@ -305,11 +334,13 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             <StatusBadge
               label={
-                aiServerInfo.configured
-                  ? `Cloud AI Ready (${aiServerInfo.provider})`
-                  : 'Built-in Assistant Active'
+                offlineMode
+                  ? 'Local Offline Engine Active'
+                  : aiServerInfo.configured
+                    ? `Cloud AI Ready (${aiServerInfo.provider})`
+                    : 'Local Offline Engine Active'
               }
-              tone={aiServerInfo.configured ? 'safe' : 'info'}
+              tone={offlineMode ? 'warn' : aiServerInfo.configured ? 'safe' : 'info'}
             />
             <button
               type="button"
@@ -363,7 +394,12 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
                     {turn.role === 'user' ? 'You' : 'ReliefGrid AI Assistant'}
                   </strong>
                   {turn.sourceLabel && (
-                    <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                    <span
+                      className={`badge ${
+                        turn.sourceLabel.includes('Local Offline') ? 'warn' : 'safe'
+                      }`}
+                      style={{ fontSize: 11, padding: '1px 7px' }}
+                    >
                       {turn.sourceLabel}
                     </span>
                   )}

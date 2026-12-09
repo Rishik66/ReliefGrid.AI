@@ -1,5 +1,5 @@
 import React from 'react';
-import { Calendar, MapPin, RefreshCw, Users } from 'lucide-react';
+import { AlertTriangle, Calendar, MapPin, RefreshCw, Users } from 'lucide-react';
 import type { Incident } from '../types/reliefgrid';
 import { StatusBadge } from './StatusBadge';
 
@@ -8,6 +8,7 @@ interface IncidentHeaderProps {
   activeIncident: Incident;
   onSelectIncident: (id: string) => void;
   onTriggerScenario: () => void;
+  onSimulateEmergency: () => void;
 }
 
 export const IncidentHeader: React.FC<IncidentHeaderProps> = ({
@@ -15,6 +16,7 @@ export const IncidentHeader: React.FC<IncidentHeaderProps> = ({
   activeIncident,
   onSelectIncident,
   onTriggerScenario,
+  onSimulateEmergency,
 }) => {
   const statusTone =
     activeIncident.status === 'Active - Escalating'
@@ -91,6 +93,16 @@ export const IncidentHeader: React.FC<IncidentHeaderProps> = ({
         >
           <RefreshCw size={13} aria-hidden="true" />
           Check for Updates
+        </button>
+
+        <button
+          type="button"
+          className="btn btn-danger-outline btn-sm"
+          onClick={onSimulateEmergency}
+          title="Simulate an urgent road closure, blocked route, and AI emergency reroute"
+        >
+          <AlertTriangle size={13} aria-hidden="true" />
+          Simulate Emergency
         </button>
       </div>
     </section>

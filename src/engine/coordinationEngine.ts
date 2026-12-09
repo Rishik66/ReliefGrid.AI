@@ -6,6 +6,7 @@ import type {
   DeliveryMission,
   HazardZone,
   InventoryItem,
+  OperationalAlert,
   OrderLineItem,
   ReliefGridState,
   ReliefOrder,
@@ -594,6 +595,213 @@ export function runDemoScenarioCycle(state: ReliefGridState): ReliefGridState {
     activityLog: [newLog, ...state.activityLog],
     agents: updatedAgents,
   };
+}
+
+/**
+ * Triggers a high-urgency simulated emergency event for live crisis response demos:
+ * 1) Closes an open arterial road with a new hazard polygon
+ * 2) Flags an active delivery route as Delayed / Blocked
+ * 3) Pushes a critical Alert and a safe detour + truck proposal in AI Assistant
+ * 4) Records the crisis event in History
+ */
+export function runEmergencyCrisisSimulation(state: ReliefGridState): {
+  nextState: ReliefGridState;
+  bannerMessage: string;
+} {
+  const incId = state.activeIncidentId;
+  const nextStep = state.scenarioStep + 1;
+  const timeLabel = nowUtcLabel(nextStep);
+
+  const openRoads = state.roads.filter(
+    (r) => r.incidentId === incId && r.status === 'Open',
+  );
+  const roadToClose =
+    openRoads.find((r) =>
+      incId === 'inc-riverbend' ? r.id === 'RD-03' : r.id === 'RD-NP-02',
+    ) ?? openRoads[0];
+
+  const closedRoadName = roadToClose?.name ?? 'Main Arterial Corridor';
+  const hzCenter = roadToClose
+    ? {
+        x: Math.round((roadToClose.from.x + roadToClose.to.x) / 2),
+        y: Math.round((roadToClose.from.y + roadToClose.to.y) / 2),
+      }
+    : { x: 490, y: 120 };
+
+  const newHazard: HazardZone = {
+    id: `HZ-CRISIS-${nextStep}`,
+    incidentId: incId,
+    name: `${closedRoadName} Washout`,
+    hazardType: incId === 'inc-riverbend' ? 'Flash Flood Risk' : 'Landslide Zone',
+    severity: 'critical',
+    polygon: [
+      { x: hzCenter.x - 58, y: hzCenter.y - 34 },
+      { x: hzCenter.x + 58, y: hzCenter.y - 28 },
+      { x: hzCenter.x + 64, y: hzCenter.y + 34 },
+      { x: hzCenter.x - 52, y: hzCenter.y + 38 },
+    ],
+    center: hzCenter,
+    waterLevelDeltaM: 1.3,
+    updatedMinutesAgo: 0,
+    advisory: `Simulated crisis: ${closedRoadName} closed by sudden washout. Trucks must detour immediately.`,
+  };
+
+  const activeDelivery =
+    state.deliveries.find(
+      (d) =>
+        d.incidentId === incId &&
+        (d.status === 'In Transit' || d.status === 'Ready' || d.status === 'Planned'),
+    ) ?? state.deliveries.find((d) => d.incidentId === incId);
+
+  const freeVehicle =
+    state.vehicles.find(
+      (v) =>
+        v.incidentId === incId &&
+        v.status === 'Available' &&
+        (!activeDelivery || v.maxCapacityKg >= activeDelivery.totalWeightKg),
+    ) ?? state.vehicles.find((v) => v.incidentId === incId && v.status === 'Available');
+
+  const recId = `REC-CRISIS-${nextStep}`;
+  const detourStops: RouteStop[] =
+    activeDelivery && activeDelivery.stops.length >= 2
+      ? [
+          activeDelivery.stops[0],
+          {
+            id: `STP-DET-${nextStep}`,
+            label:
+              incId === 'inc-riverbend'
+                ? 'South Ridge Safe Bypass'
+                : 'Lower Creek Emergency Track',
+            kind: 'waypoint',
+            position:
+              incId === 'inc-riverbend' ? { x: 535, y: 495 } : { x: 490, y: 430 },
+            etaMinutesFromStart: 22,
+            status: 'Rerouted',
+          },
+          activeDelivery.stops[activeDelivery.stops.length - 1],
+        ]
+      : [];
+
+  const newAlert: OperationalAlert = {
+    id: `ALT-CRISIS-${nextStep}`,
+    incidentId: incId,
+    severity: 'critical',
+    title: `${closedRoadName} closed — ${activeDelivery ? `${activeDelivery.id} blocked` : 'route blocked'}`,
+    source: 'Emergency Simulation',
+    timestampLabel: timeLabel,
+    nextAction: 'Approve detour in AI Assistant',
+    targetView: 'agents',
+    targetRecordId: recId,
+    acknowledged: false,
+  };
+
+  const crisisRec: AgentRecommendation = {
+    id: recId,
+    incidentId: incId,
+    agentId: 'route-safety',
+    title: activeDelivery
+      ? `Emergency detour for ${activeDelivery.id} around ${closedRoadName}${freeVehicle ? ` (or swap to ${freeVehicle.callsign})` : ''}`
+      : `Emergency corridor bypass around ${closedRoadName}`,
+    summary: activeDelivery
+      ? `${closedRoadName} just closed while ${activeDelivery.id} (${activeDelivery.destinationName}) was heading through. Use safe outer detour${freeVehicle ? ` or dispatch ${freeVehicle.callsign}` : ''}.`
+      : `${closedRoadName} just closed; all traffic must avoid this sector.`,
+    explanation: `Detected sudden closure on ${closedRoadName} and automatically calculated an unblocked detour avoiding ${newHazard.name}.`,
+    evidence: [
+      `${closedRoadName} marked CLOSED (${timeLabel})`,
+      activeDelivery
+        ? `${activeDelivery.id} status changed to Delayed / Blocked`
+        : 'Corridor traffic paused',
+      freeVehicle
+        ? `${freeVehicle.callsign} (${freeVehicle.maxCapacityKg} kg max) ready as backup`
+        : 'All detours avoid hazard polygons',
+    ],
+    affectedRecordIds: [
+      ...(roadToClose ? [roadToClose.id] : []),
+      ...(activeDelivery ? [activeDelivery.id] : []),
+      ...(freeVehicle ? [freeVehicle.id] : []),
+    ],
+    confidencePct: 91,
+    confidenceNote: 'Computed from live schematic roads & open hazard boundaries.',
+    timestampLabel: timeLabel,
+    status: 'Pending Review',
+    requiresHumanApproval: true,
+    proposedAction: {
+      type: 'reroute-delivery',
+      deliveryId: activeDelivery?.id,
+      vehicleId: freeVehicle?.id,
+      newStops: detourStops.length >= 2 ? detourStops : undefined,
+      newEtaMinutes: (activeDelivery?.etaMinutesEstimate ?? 25) + 16,
+      routeWarnings: [
+        `Bypassed ${closedRoadName} closure via ReliefGrid emergency detour (+16m est.).`,
+      ],
+    },
+  };
+
+  const crisisLog: ActivityLogEntry = {
+    id: `LOG-CRISIS-${nextStep}`,
+    incidentId: incId,
+    timestampLabel: timeLabel,
+    actor: 'ReliefGrid AI',
+    actorType: 'agent',
+    agentId: 'route-safety',
+    severity: 'critical',
+    affectedRecord: `${roadToClose?.id ?? 'Road'}${activeDelivery ? ` / ${activeDelivery.id}` : ''}`,
+    action: `Simulated crisis: ${closedRoadName} closed`,
+    outcome: 'Pending Approval',
+    details: crisisRec.summary,
+  };
+
+  const nextState: ReliefGridState = {
+    ...state,
+    scenarioStep: nextStep,
+    lastSyncLabel: timeLabel,
+    incidents: state.incidents.map((inc) =>
+      inc.id === incId ? { ...inc, status: 'Active - Escalating' } : inc,
+    ),
+    roads: state.roads.map((r) =>
+      roadToClose && r.id === roadToClose.id
+        ? {
+            ...r,
+            status: 'Closed',
+            closureReason: 'Simulated crisis: flash flood washout & downed power lines',
+            intersectingHazardId: newHazard.id,
+            updatedMinutesAgo: 0,
+          }
+        : r,
+    ),
+    hazardZones: [...state.hazardZones, newHazard],
+    deliveries: state.deliveries.map((d) =>
+      activeDelivery && d.id === activeDelivery.id
+        ? {
+            ...d,
+            status: 'Delayed',
+            routeRisk: 'Blocked',
+            etaMinutesEstimate: (d.etaMinutesEstimate ?? 24) + 25,
+            routeWarnings: [
+              `CRITICAL: ${closedRoadName} closed ahead. Approve detour in AI Assistant.`,
+            ],
+            timeline: [
+              ...d.timeline,
+              {
+                id: `tl-crisis-${nextStep}`,
+                timeLabel,
+                actor: 'ReliefGrid AI',
+                detail: `Blocked by sudden closure on ${closedRoadName}. Safe detour queued for approval.`,
+              },
+            ],
+          }
+        : d,
+    ),
+    alerts: [newAlert, ...state.alerts],
+    recommendations: [crisisRec, ...state.recommendations],
+    activityLog: [crisisLog, ...state.activityLog],
+  };
+
+  const bannerMessage = `EMERGENCY ALERT: ${closedRoadName} just closed${
+    activeDelivery ? ` — ${activeDelivery.id} (${activeDelivery.destinationName}) is blocked` : ''
+  }. Open AI Assistant to approve the safe detour.`;
+
+  return { nextState, bannerMessage };
 }
 
 export function applyRecommendationDecision(

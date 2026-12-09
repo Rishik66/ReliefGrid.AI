@@ -222,20 +222,23 @@ button {
 .main-area {
   flex: 1;
   min-width: 0;
+  max-width: 100%;
+  overflow-x: hidden;
   display: flex;
   flex-direction: column;
 }
 
 /* Top Bar */
 .topbar {
-  height: var(--topbar-height);
+  min-height: var(--topbar-height);
   background: var(--bg-surface);
   border-bottom: 1px solid var(--border-subtle);
-  padding: 0 20px;
+  padding: 6px 20px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   position: sticky;
   top: 0;
   z-index: 20;
@@ -920,7 +923,7 @@ button {
   }
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1024px) {
   .sidebar {
     position: fixed;
     left: 0;

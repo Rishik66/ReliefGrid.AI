@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { X } from 'lucide-react';
+import { AlertTriangle, X } from 'lucide-react';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { IncidentHeader } from './components/IncidentHeader';
@@ -26,6 +26,9 @@ export function App() {
     setFocusedRecordId,
     isLoadingView,
     toasts,
+    offlineMode,
+    queuedSyncCount,
+    crisisBanner,
     supabaseStatus,
     dismissToast,
     navigateTo,
@@ -33,6 +36,10 @@ export function App() {
     setOperatorRole,
     acknowledgeAlert,
     triggerDemoScenario,
+    simulateEmergencyEvent,
+    dismissCrisisBanner,
+    toggleOfflineMode,
+    logAuditEvent,
     decideRecommendation,
     createDraftOrder,
     updateOrderStatus,
@@ -161,6 +168,9 @@ export function App() {
           operator={state.operator}
           alerts={incData.alerts}
           supabaseStatus={supabaseStatus}
+          offlineMode={offlineMode}
+          queuedSyncCount={queuedSyncCount}
+          onToggleOfflineMode={toggleOfflineMode}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
           onChangeRole={setOperatorRole}
           onInspectAlert={handleInspectAlert}
@@ -172,7 +182,38 @@ export function App() {
           activeIncident={activeIncident}
           onSelectIncident={setActiveIncident}
           onTriggerScenario={triggerDemoScenario}
+          onSimulateEmergency={simulateEmergencyEvent}
         />
+
+        {crisisBanner && (
+          <div
+            className="banner banner-danger"
+            role="alert"
+            style={{ margin: '12px 20px 0', borderRadius: 6 }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <AlertTriangle size={16} />
+              <strong>{crisisBanner}</strong>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => navigateTo('agents')}
+              >
+                Open AI Assistant
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={dismissCrisisBanner}
+                aria-label="Dismiss crisis alert"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        )}
 
         <main className="workspace-body" aria-live="polite">
           {isLoadingView ? (
@@ -216,12 +257,31 @@ export function App() {
                   vehicles={incData.vehicles}
                   deliveries={incData.deliveries}
                   orders={incData.orders}
+                  offlineMode={offlineMode}
+                  onRerouteDelivery={(deliveryId) => {
+                    const matchingRec = incData.recommendations.find(
+                      (r) =>
+                        r.status === 'Pending Review' &&
+                        r.proposedAction.type === 'reroute-delivery' &&
+                        r.proposedAction.deliveryId === deliveryId,
+                    );
+                    if (matchingRec) {
+                      decideRecommendation(matchingRec.id, 'accept');
+                    } else {
+                      updateDeliveryStatus(deliveryId, 'In Transit');
+                    }
+                  }}
                   onNavigate={navigateTo}
                 />
               )}
 
               {activeView === 'offline-maps' && (
-                <OfflineMapsView onCountChange={setOfflineMapsCount} />
+                <OfflineMapsView
+                  onCountChange={setOfflineMapsCount}
+                  offlineMode={offlineMode}
+                  onToggleOfflineMode={toggleOfflineMode}
+                  onLogAction={logAuditEvent}
+                />
               )}
 
               {activeView === 'safety-guide' && (
@@ -229,6 +289,7 @@ export function App() {
                   selectedDisaster={selectedDisaster}
                   onSelectDisaster={(id) => handleSelectDisaster(id, false)}
                   onNavigate={(v) => navigateTo(v)}
+                  onLogStep={logAuditEvent}
                 />
               )}
 
@@ -299,6 +360,7 @@ export function App() {
                   onCreateRequest={createDeliveryRequest}
                   onOpenSafetyGuide={(id) => handleSelectDisaster(id, true)}
                   onNavigate={navigateTo}
+                  offlineMode={offlineMode}
                 />
               )}
 

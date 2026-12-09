@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Bell, Menu, User } from 'lucide-react';
+import { Bell, Menu, User, Wifi, WifiOff } from 'lucide-react';
 import type {
   Incident,
   NavSection,
@@ -14,6 +14,9 @@ interface TopBarProps {
   operator: OperatorProfile;
   alerts: OperationalAlert[];
   supabaseStatus: SupabaseSyncStatus;
+  offlineMode: boolean;
+  queuedSyncCount: number;
+  onToggleOfflineMode: () => void;
   onOpenMobileMenu: () => void;
   onChangeRole: (role: OperatorProfile['role']) => void;
   onInspectAlert: (alert: OperationalAlert) => void;
@@ -25,6 +28,9 @@ export const TopBar: React.FC<TopBarProps> = ({
   operator,
   alerts,
   supabaseStatus,
+  offlineMode,
+  queuedSyncCount,
+  onToggleOfflineMode,
   onOpenMobileMenu,
   onChangeRole,
   onInspectAlert,
@@ -34,6 +40,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   const [profileOpen, setProfileOpen] = useState(false);
 
   const unreadAlerts = alerts.filter((a) => !a.acknowledged);
+  const effectiveOffline =
+    offlineMode || (typeof navigator !== 'undefined' && navigator.onLine === false);
 
   return (
     <header className="topbar">
@@ -51,14 +59,32 @@ export const TopBar: React.FC<TopBarProps> = ({
           {incident.name}
         </span>
 
-        {supabaseStatus.userEmail && (
-          <span className="badge safe hide-xs">
-            Saved Online ({supabaseStatus.userEmail})
+        {effectiveOffline ? (
+          <span className="badge warn" title="All data saved in browser IndexedDB/localStorage">
+            <WifiOff size={12} /> Offline Mode — Local Cache &amp; Rule Engine Active
+            {queuedSyncCount > 0 ? ` (${queuedSyncCount} queued)` : ''}
           </span>
+        ) : (
+          supabaseStatus.userEmail && (
+            <span className="badge safe hide-xs">
+              Saved Online ({supabaseStatus.userEmail})
+            </span>
+          )
         )}
       </div>
 
       <div className="topbar-right">
+        <button
+          type="button"
+          className={`btn btn-sm ${offlineMode ? 'btn-primary' : ''}`}
+          role="switch"
+          aria-checked={offlineMode}
+          onClick={onToggleOfflineMode}
+          title="Test full offline resilience without opening DevTools"
+        >
+          {offlineMode ? <Wifi size={14} /> : <WifiOff size={14} />}
+          <span>{offlineMode ? 'Go Back Online' : 'Offline Mode Test'}</span>
+        </button>
         <div style={{ position: 'relative' }}>
           <button
             type="button"
