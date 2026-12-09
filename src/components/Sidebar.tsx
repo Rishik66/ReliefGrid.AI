@@ -8,9 +8,11 @@ import {
   Package,
   Settings,
   ShieldAlert,
+  ShieldCheck,
   Truck,
   X,
 } from 'lucide-react';
+import { SAFETY_GUIDES, type DisasterId } from '../data/safetyGuides';
 import type { NavSection } from '../types/reliefgrid';
 
 interface SidebarProps {
@@ -22,6 +24,8 @@ interface SidebarProps {
   unassignedOrDelayedCount: number;
   lowStockCount: number;
   offlineMapsCount: number;
+  selectedDisaster: DisasterId;
+  onSelectDisasterAndOpenGuide: (id: DisasterId) => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -33,6 +37,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   unassignedOrDelayedCount,
   lowStockCount,
   offlineMapsCount,
+  selectedDisaster,
+  onSelectDisasterAndOpenGuide,
 }) => {
   const navItems: {
     id: NavSection;
@@ -49,6 +55,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: <Download size={17} />,
       badge: offlineMapsCount > 0 ? offlineMapsCount : undefined,
     },
+    { id: 'safety-guide', label: 'Safety Guide', icon: <ShieldCheck size={17} /> },
     {
       id: 'supplies',
       label: 'Supplies',
@@ -154,9 +161,33 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         <div className="sidebar-footer">
           <div className="demo-sidebar-note">
-            <strong>Offline Ready</strong>
-            <br />
-            Save your city in <strong>Offline Maps</strong> so you can still use it if the internet goes down.
+            <label
+              htmlFor="sidebar-disaster-select"
+              style={{ display: 'block', fontWeight: 700, marginBottom: 6 }}
+            >
+              Disaster in Your Area
+            </label>
+            <select
+              id="sidebar-disaster-select"
+              className="select select-sm"
+              style={{
+                width: '100%',
+                background: '#0f172a',
+                color: '#f8fafc',
+                borderColor: '#334155',
+              }}
+              value={selectedDisaster}
+              onChange={(e) => {
+                onSelectDisasterAndOpenGuide(e.target.value as DisasterId);
+                onCloseMobile();
+              }}
+            >
+              {SAFETY_GUIDES.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.shortLabel}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
       </aside>

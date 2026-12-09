@@ -9,11 +9,13 @@ import { listOfflineMaps } from './services/offlineMapStorage';
 import { OverviewView } from './views/OverviewView';
 import { LiveMapView } from './views/LiveMapView';
 import { OfflineMapsView } from './views/OfflineMapsView';
+import { SafetyGuideView } from './views/SafetyGuideView';
 import { SuppliesView } from './views/SuppliesView';
 import { DeliveriesView } from './views/DeliveriesView';
 import { AgentsView } from './views/AgentsView';
 import { ActivityLogView } from './views/ActivityLogView';
 import { SettingsView } from './views/SettingsView';
+import type { DisasterId } from './data/safetyGuides';
 import type { OperationalAlert } from './types/reliefgrid';
 
 export function App() {
@@ -49,6 +51,26 @@ export function App() {
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [offlineMapsCount, setOfflineMapsCount] = useState(0);
+  const [selectedDisaster, setSelectedDisaster] = useState<DisasterId>(() => {
+    try {
+      const saved = window.localStorage.getItem('reliefgrid.disaster.type.v1') as DisasterId | null;
+      return saved || 'flood';
+    } catch {
+      return 'flood';
+    }
+  });
+
+  const handleSelectDisaster = (id: DisasterId, openGuide = false) => {
+    setSelectedDisaster(id);
+    try {
+      window.localStorage.setItem('reliefgrid.disaster.type.v1', id);
+    } catch {
+      // ignore storage errors
+    }
+    if (openGuide) {
+      navigateTo('safety-guide');
+    }
+  };
 
   useEffect(() => {
     void listOfflineMaps()
@@ -128,6 +150,8 @@ export function App() {
         unassignedOrDelayedCount={incData.unassignedOrDelayed}
         lowStockCount={incData.lowStockCount}
         offlineMapsCount={offlineMapsCount}
+        selectedDisaster={selectedDisaster}
+        onSelectDisasterAndOpenGuide={(id) => handleSelectDisaster(id, true)}
       />
 
       <div className="main-area">
@@ -197,6 +221,14 @@ export function App() {
 
               {activeView === 'offline-maps' && (
                 <OfflineMapsView onCountChange={setOfflineMapsCount} />
+              )}
+
+              {activeView === 'safety-guide' && (
+                <SafetyGuideView
+                  selectedDisaster={selectedDisaster}
+                  onSelectDisaster={(id) => handleSelectDisaster(id, false)}
+                  onNavigate={(v) => navigateTo(v)}
+                />
               )}
 
               {activeView === 'supplies' && (

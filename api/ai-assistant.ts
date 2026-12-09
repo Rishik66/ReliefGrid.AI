@@ -150,29 +150,44 @@ export async function POST(request: Request): Promise<Response> {
 
     if (info.provider === 'gemini') {
       const apiKey = process.env.GEMINI_API_KEY!;
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
-          apiKey,
-        )}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: systemPrompt }] },
-            contents: [{ role: 'user', parts: [{ text: userMessage }] }],
-            generationConfig: { responseMimeType: 'application/json', temperature: 0.2 },
-          }),
-        },
-      );
-      if (!res.ok) {
-        const errText = await res.text();
-        console.error('Gemini API error:', res.status, errText);
-        return Response.json({ error: `AI provider returned HTTP ${res.status}` }, { status: 502 });
+      const models = ['gemini-3.5-flash', 'gemini-3.5-flash-lite'];
+      let lastStatus = 500;
+      let lastErr = '';
+
+      for (const model of models) {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': apiKey,
+            },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: systemPrompt }] },
+              contents: [{ role: 'user', parts: [{ text: userMessage }] }],
+              generationConfig: { responseMimeType: 'application/json', temperature: 0.2 },
+            }),
+          },
+        );
+        if (res.ok) {
+          const data = (await res.json()) as {
+            candidates?: { content?: { parts?: { text?: string }[] } }[];
+          };
+          rawText = data.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
+          break;
+        }
+        lastStatus = res.status;
+        lastErr = await res.text();
       }
-      const data = (await res.json()) as {
-        candidates?: { content?: { parts?: { text?: string }[] } }[];
-      };
-      rawText = data.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
+
+      if (!rawText) {
+        console.error('Gemini API error:', lastStatus, lastErr);
+        return Response.json(
+          { error: `AI provider returned HTTP ${lastStatus}` },
+          { status: 502 },
+        );
+      }
     } else if (info.provider === 'openai' || info.provider === 'vercel-ai-gateway') {
       const isGateway = info.provider === 'vercel-ai-gateway';
       const apiKey = isGateway
