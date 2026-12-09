@@ -202,10 +202,10 @@ export const SuppliesView: React.FC<SuppliesViewProps> = ({
           <div>
             <h2 className="card-title">
               <Building2 size={16} />
-              Regional Suppliers ({suppliers.length})
+              Warehouses ({suppliers.length})
             </h2>
             <div className="card-subtitle">
-              Click any supplier to inspect confirmation time, stock levels, and associated relief orders
+              Click any warehouse to see what supplies it has right now
             </div>
           </div>
           <button
@@ -213,7 +213,7 @@ export const SuppliesView: React.FC<SuppliesViewProps> = ({
             className="btn btn-primary btn-sm"
             onClick={() => handleOpenOrderModal()}
           >
-            <PackagePlus size={14} /> Create Draft Relief Order
+            <PackagePlus size={14} /> Order Supplies
           </button>
         </div>
         <div className="card-body">
@@ -242,11 +242,10 @@ export const SuppliesView: React.FC<SuppliesViewProps> = ({
                     <StatusBadge label={sup.operatingStatus} tone={tone} />
                   </div>
                   <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
-                    {sup.locationName} · Confirmed {sup.lastConfirmationMinutesAgo}m ago
-                    {sup.lastConfirmationMinutesAgo > 15 && ' (STALE)'}
+                    {sup.locationName}
                   </div>
                   <div className="tabular" style={{ fontSize: 12.5, fontWeight: 600 }}>
-                    {items.length} SKU{items.length === 1 ? '' : 's'} · {totalNet.toLocaleString()} net units
+                    {items.length} item type{items.length === 1 ? '' : 's'} · {totalNet.toLocaleString()} ready to send
                   </div>
                 </button>
               );
@@ -259,9 +258,9 @@ export const SuppliesView: React.FC<SuppliesViewProps> = ({
       <div className="card">
         <div className="card-header">
           <div>
-            <h2 className="card-title">Regional Supply Inventory</h2>
+            <h2 className="card-title">Available Supplies</h2>
             <div className="card-subtitle">
-              Search, filter, and sort across essential relief categories
+              Find water, food, medical kits, blankets, and hygiene items
             </div>
           </div>
 
@@ -343,10 +342,10 @@ export const SuppliesView: React.FC<SuppliesViewProps> = ({
                       style={{ border: 'none', padding: 0, background: 'transparent' }}
                       onClick={() => toggleSort('name')}
                     >
-                      Item &amp; Category <ArrowUpDown size={12} />
+                      Item <ArrowUpDown size={12} />
                     </button>
                   </th>
-                  <th>Supplier &amp; Location</th>
+                  <th>Warehouse</th>
                   <th>
                     <button
                       type="button"
@@ -354,7 +353,7 @@ export const SuppliesView: React.FC<SuppliesViewProps> = ({
                       style={{ border: 'none', padding: 0, background: 'transparent' }}
                       onClick={() => toggleSort('available')}
                     >
-                      On Hand <ArrowUpDown size={12} />
+                      Total <ArrowUpDown size={12} />
                     </button>
                   </th>
                   <th>
@@ -364,7 +363,7 @@ export const SuppliesView: React.FC<SuppliesViewProps> = ({
                       style={{ border: 'none', padding: 0, background: 'transparent' }}
                       onClick={() => toggleSort('reserved')}
                     >
-                      Reserved <ArrowUpDown size={12} />
+                      Packed <ArrowUpDown size={12} />
                     </button>
                   </th>
                   <th>
@@ -374,11 +373,10 @@ export const SuppliesView: React.FC<SuppliesViewProps> = ({
                       style={{ border: 'none', padding: 0, background: 'transparent' }}
                       onClick={() => toggleSort('net')}
                     >
-                      Net Available <ArrowUpDown size={12} />
+                      Ready to Send <ArrowUpDown size={12} />
                     </button>
                   </th>
                   <th>Status</th>
-                  <th>Confirmed</th>
                 </tr>
               </thead>
               <tbody>
@@ -387,7 +385,7 @@ export const SuppliesView: React.FC<SuppliesViewProps> = ({
                     <td>
                       <div style={{ fontWeight: 600 }}>{item.name}</div>
                       <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                        {item.category} · {item.weightPerUnitKg} kg/{item.unit}
+                        {item.category}
                       </div>
                     </td>
                     <td>
@@ -424,7 +422,13 @@ export const SuppliesView: React.FC<SuppliesViewProps> = ({
                     </td>
                     <td>
                       <StatusBadge
-                        label={status}
+                        label={
+                          status === 'Healthy'
+                            ? 'In Stock'
+                            : status === 'Low Stock'
+                              ? 'Running Low'
+                              : 'Out of Stock'
+                        }
                         tone={
                           status === 'Healthy'
                             ? 'safe'
@@ -433,12 +437,6 @@ export const SuppliesView: React.FC<SuppliesViewProps> = ({
                               : 'danger'
                         }
                       />
-                    </td>
-                    <td className="tabular" style={{ fontSize: 12.5 }}>
-                      {item.lastConfirmedMinutesAgo}m ago
-                      {item.lastConfirmedMinutesAgo > 15 && (
-                        <div style={{ color: 'var(--warn-fg)', fontWeight: 600 }}>Stale</div>
-                      )}
                     </td>
                   </tr>
                 ))}
@@ -685,9 +683,9 @@ export const SuppliesView: React.FC<SuppliesViewProps> = ({
           <div className="modal-panel">
             <div className="drawer-header">
               <div>
-                <h2 style={{ margin: 0, fontSize: 16 }}>Create Draft Relief Order</h2>
+                <h2 style={{ margin: 0, fontSize: 16 }}>Order Supplies</h2>
                 <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
-                  Validates against net available demo stock before saving
+                  Checks available warehouse stock before saving your order
                 </div>
               </div>
               <button
@@ -769,8 +767,8 @@ export const SuppliesView: React.FC<SuppliesViewProps> = ({
                     }
                   >
                     <option value="Draft">Draft</option>
-                    <option value="Awaiting Approval">Awaiting Approval</option>
-                    <option value="Reserved">Reserved (Immediate Demo Hold)</option>
+                    <option value="Awaiting Approval">Needs Approval</option>
+                    <option value="Reserved">Reserve Stock Now</option>
                   </select>
                 </label>
               </div>

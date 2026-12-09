@@ -140,10 +140,10 @@ export const DeliveriesView: React.FC<DeliveriesViewProps> = ({
           <div>
             <h2 className="card-title">
               <Truck size={16} />
-              Deliveries &amp; Relief Requests ({deliveries.length})
+              Deliveries ({deliveries.length})
             </h2>
             <div className="card-subtitle">
-              Click any mission to inspect route stops, warnings, vehicle capacity, and timeline
+              Click any delivery to pick a truck, see stops, or mark it delivered
             </div>
           </div>
 
@@ -209,16 +209,15 @@ export const DeliveriesView: React.FC<DeliveriesViewProps> = ({
               />
             </div>
           ) : (
-            <table className="data-table">
+              <table className="data-table">
               <thead>
                 <tr>
-                  <th>Mission &amp; Priority</th>
-                  <th>Destination</th>
-                  <th>Supplies &amp; Weight</th>
-                  <th>Vehicle / Supplier</th>
-                  <th>ETA (Est.) &amp; Route Risk</th>
+                  <th>Delivery</th>
+                  <th>Going To</th>
+                  <th>Items</th>
+                  <th>Truck &amp; Warehouse</th>
+                  <th>Time &amp; Road</th>
                   <th>Status</th>
-                  <th>Confidence</th>
                 </tr>
               </thead>
               <tbody>
@@ -233,11 +232,8 @@ export const DeliveriesView: React.FC<DeliveriesViewProps> = ({
                     >
                       <td>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 3 }}>
-                          <span className="mono" style={{ fontWeight: 700 }}>
-                            {del.id}
-                          </span>
                           <StatusBadge
-                            label={del.priority}
+                            label={del.priority === 'Critical' ? 'Urgent' : del.priority}
                             tone={
                               del.priority === 'Critical'
                                 ? 'danger'
@@ -253,7 +249,7 @@ export const DeliveriesView: React.FC<DeliveriesViewProps> = ({
                       <td>
                         <div style={{ fontWeight: 600 }}>{del.destinationName}</div>
                         <div className="tabular" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                          {del.affectedPopulation.toLocaleString()} affected pop.
+                          {del.affectedPopulation.toLocaleString()} people
                         </div>
                       </td>
                       <td>
@@ -261,26 +257,26 @@ export const DeliveriesView: React.FC<DeliveriesViewProps> = ({
                           {del.items.map((i) => `${i.quantity} ${i.unit} ${i.itemName}`).join('; ')}
                         </div>
                         <div className="tabular" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                          {del.totalWeightKg.toLocaleString()} kg total
+                          {del.totalWeightKg.toLocaleString()} kg
                         </div>
                       </td>
                       <td>
                         <div style={{ fontWeight: 600 }}>
-                          {veh ? `${veh.callsign} (${veh.id})` : 'Unassigned'}
+                          {veh ? veh.callsign : 'Needs driver'}
                         </div>
                         <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                          {del.supplierName ?? 'Supplier TBD'}
+                          {del.supplierName ?? 'Warehouse needed'}
                         </div>
                       </td>
                       <td>
                         <div className="tabular" style={{ fontWeight: 600 }}>
                           {del.etaMinutesEstimate !== null
-                            ? `~${del.etaMinutesEstimate}m est.`
-                            : 'Pending dispatch'}
+                            ? `~${del.etaMinutesEstimate} min`
+                            : 'Not started'}
                         </div>
                         <div style={{ marginTop: 3 }}>
                           <StatusBadge
-                            label={`Route: ${del.routeRisk}`}
+                            label={del.routeRisk === 'Blocked' ? 'Road Blocked' : del.routeRisk === 'Caution' ? 'Caution' : 'Road Clear'}
                             tone={
                               del.routeRisk === 'Blocked'
                                 ? 'danger'
@@ -292,17 +288,20 @@ export const DeliveriesView: React.FC<DeliveriesViewProps> = ({
                         </div>
                       </td>
                       <td>
-                        <StatusBadge label={del.status} tone={toneForDeliveryStatus(del.status)} />
-                      </td>
-                      <td>
-                        <div className="tabular" style={{ fontWeight: 700 }}>
-                          {del.confidencePct}%
-                        </div>
-                        {del.affectedByStaleFeed && (
-                          <span style={{ fontSize: 11.5, color: 'var(--warn-fg)', fontWeight: 600 }}>
-                            Stale feed
-                          </span>
-                        )}
+                        <StatusBadge
+                          label={
+                            del.status === 'Unassigned'
+                              ? 'Needs Driver'
+                              : del.status === 'Awaiting Approval'
+                                ? 'Needs Approval'
+                                : del.status === 'In Transit'
+                                  ? 'On the Way'
+                                  : del.status === 'Ready'
+                                    ? 'Ready to Go'
+                                    : del.status
+                          }
+                          tone={toneForDeliveryStatus(del.status)}
+                        />
                       </td>
                     </tr>
                   );
@@ -371,17 +370,17 @@ export const DeliveriesView: React.FC<DeliveriesViewProps> = ({
             {/* Cargo & Supplier Summary */}
             <div className="list-item-card">
               <div>
-                <strong>Supplier:</strong>{' '}
-                {selectedDelivery.supplierName ?? 'Unassigned (assign via order or AI agent)'}
+                <strong>Warehouse:</strong>{' '}
+                {selectedDelivery.supplierName ?? 'Not picked yet'}
               </div>
               <div className="tabular">
-                <strong>Total Payload:</strong> {selectedDelivery.totalWeightKg.toLocaleString()} kg
+                <strong>Total Weight:</strong> {selectedDelivery.totalWeightKg.toLocaleString()} kg
               </div>
               <div>
-                <strong>Estimated ETA:</strong>{' '}
+                <strong>Estimated Time:</strong>{' '}
                 {selectedDelivery.etaMinutesEstimate !== null
-                  ? `~${selectedDelivery.etaMinutesEstimate} min (demo schematic estimate)`
-                  : 'Not computed yet'}
+                  ? `About ${selectedDelivery.etaMinutesEstimate} minutes`
+                  : 'Not started yet'}
               </div>
               <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
                 {selectedDelivery.items

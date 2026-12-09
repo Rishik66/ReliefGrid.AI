@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
-import { AlertOctagon, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { IncidentHeader } from './components/IncidentHeader';
 import { useReliefStore } from './state/useReliefStore';
-import { getStockStatus, isFeedStale } from './engine/coordinationEngine';
+import { getStockStatus } from './engine/coordinationEngine';
 import { OverviewView } from './views/OverviewView';
 import { LiveMapView } from './views/LiveMapView';
 import { SuppliesView } from './views/SuppliesView';
@@ -29,7 +29,6 @@ export function App() {
     setOperatorRole,
     acknowledgeAlert,
     triggerDemoScenario,
-    refreshDemoFeeds,
     decideRecommendation,
     createDraftOrder,
     updateOrderStatus,
@@ -38,8 +37,8 @@ export function App() {
     updateDeliveryStatus,
     updateAutonomyPolicy,
     updateNotificationPrefs,
-    toggleSimulatedError,
     resetToDemoBaseline,
+    clearWorkspaceData,
     signInCloud,
     signUpCloud,
     signOutCloud,
@@ -83,7 +82,6 @@ export function App() {
       const st = getStockStatus(item, sup);
       return st === 'Low Stock' || st === 'Unavailable';
     }).length;
-    const staleFeedCount = feeds.filter(isFeedStale).length;
 
     return {
       feeds,
@@ -102,7 +100,6 @@ export function App() {
       pendingRecs,
       unassignedOrDelayed,
       lowStockCount,
-      staleFeedCount,
     };
   }, [state, incId]);
 
@@ -126,15 +123,11 @@ export function App() {
       <div className="main-area">
         <TopBar
           incident={activeIncident}
-          lastSyncLabel={state.lastSyncLabel}
           operator={state.operator}
           alerts={incData.alerts}
-          staleFeedCount={incData.staleFeedCount}
           supabaseStatus={supabaseStatus}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
-          onRefreshFeeds={refreshDemoFeeds}
           onChangeRole={setOperatorRole}
-          onResetDemo={resetToDemoBaseline}
           onInspectAlert={handleInspectAlert}
           onOpenSettings={(v) => navigateTo(v)}
         />
@@ -142,34 +135,15 @@ export function App() {
         <IncidentHeader
           incidents={state.incidents}
           activeIncident={activeIncident}
-          feeds={incData.feeds}
           onSelectIncident={setActiveIncident}
           onTriggerScenario={triggerDemoScenario}
         />
 
         <main className="workspace-body" aria-live="polite">
-          {state.simulateErrorBanner && (
-            <div className="banner banner-danger" role="alert">
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                <AlertOctagon size={16} />
-                <span>
-                  <strong>Simulated Feed Error Preview:</strong> Upstream weather webhook returned HTTP 503 (simulated). Cached demo data remains visible with reduced confidence.
-                </span>
-              </span>
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => toggleSimulatedError(false)}
-              >
-                Dismiss
-              </button>
-            </div>
-          )}
-
           {isLoadingView ? (
             <div className="card">
               <div className="card-body" style={{ padding: 32, textAlign: 'center', color: 'var(--text-muted)' }}>
-                Loading incident operational picture...
+                Loading...
               </div>
             </div>
           ) : (
@@ -178,7 +152,6 @@ export function App() {
                 <OverviewView
                   incident={activeIncident}
                   lastSyncLabel={state.lastSyncLabel}
-                  feeds={incData.feeds}
                   hazards={incData.hazards}
                   roads={incData.roads}
                   locations={incData.locations}
@@ -200,7 +173,6 @@ export function App() {
                 <LiveMapView
                   incident={activeIncident}
                   lastSyncLabel={state.lastSyncLabel}
-                  feeds={incData.feeds}
                   hazards={incData.hazards}
                   roads={incData.roads}
                   locations={incData.locations}
@@ -251,7 +223,6 @@ export function App() {
                   agentEvents={incData.agentEvents}
                   suppliers={incData.suppliers}
                   vehicles={incData.vehicles}
-                  autonomyPolicy={state.autonomyPolicy}
                   focusedRecordId={focusedRecordId}
                   onClearFocus={() => setFocusedRecordId(null)}
                   onTriggerScenario={triggerDemoScenario}
@@ -261,26 +232,19 @@ export function App() {
               )}
 
               {activeView === 'activity' && (
-                <ActivityLogView
-                  entries={incData.activityLog}
-                  agents={state.agents}
-                />
+                <ActivityLogView entries={incData.activityLog} />
               )}
 
               {activeView === 'settings' && (
                 <SettingsView
                   incident={activeIncident}
-                  feeds={incData.feeds}
                   autonomyPolicy={state.autonomyPolicy}
                   notificationPrefs={state.notificationPrefs}
-                  integrations={state.integrations}
-                  simulateErrorBanner={state.simulateErrorBanner}
                   supabaseStatus={supabaseStatus}
                   onUpdateAutonomy={updateAutonomyPolicy}
                   onUpdateNotifications={updateNotificationPrefs}
-                  onToggleErrorBanner={toggleSimulatedError}
-                  onRefreshFeeds={refreshDemoFeeds}
                   onResetDemo={resetToDemoBaseline}
+                  onClearData={clearWorkspaceData}
                   onSignInCloud={signInCloud}
                   onSignUpCloud={signUpCloud}
                   onSignOutCloud={signOutCloud}

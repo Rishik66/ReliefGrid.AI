@@ -1,13 +1,11 @@
 import React from 'react';
-import { Calendar, MapPin, Play, Users } from 'lucide-react';
-import type { DataFeed, Incident } from '../types/reliefgrid';
-import { isFeedStale } from '../engine/coordinationEngine';
-import { StatusBadge, toneForFeedStatus } from './StatusBadge';
+import { Calendar, MapPin, RefreshCw, Users } from 'lucide-react';
+import type { Incident } from '../types/reliefgrid';
+import { StatusBadge } from './StatusBadge';
 
 interface IncidentHeaderProps {
   incidents: Incident[];
   activeIncident: Incident;
-  feeds: DataFeed[];
   onSelectIncident: (id: string) => void;
   onTriggerScenario: () => void;
 }
@@ -15,7 +13,6 @@ interface IncidentHeaderProps {
 export const IncidentHeader: React.FC<IncidentHeaderProps> = ({
   incidents,
   activeIncident,
-  feeds,
   onSelectIncident,
   onTriggerScenario,
 }) => {
@@ -26,13 +23,19 @@ export const IncidentHeader: React.FC<IncidentHeaderProps> = ({
         ? 'warn'
         : 'info';
 
+  const friendlyStatus =
+    activeIncident.status === 'Active - Escalating'
+      ? 'Urgent'
+      : activeIncident.status === 'Active - Stabilizing'
+        ? 'Getting Better'
+        : 'Watching';
+
   return (
-    <section className="incident-header" aria-label="Active Incident Summary">
+    <section className="incident-header" aria-label="Current Emergency">
       <div style={{ minWidth: 0, flex: 1 }}>
         <div className="incident-title-row">
           <h1 className="incident-title">{activeIncident.name}</h1>
-          <StatusBadge label={activeIncident.status} tone={statusTone} />
-          <StatusBadge label="DEMO SCENARIO" tone="warn" withIcon={false} />
+          <StatusBadge label={friendlyStatus} tone={statusTone} />
         </div>
         <div className="incident-meta-row">
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
@@ -48,52 +51,46 @@ export const IncidentHeader: React.FC<IncidentHeaderProps> = ({
             style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
           >
             <Users size={13} aria-hidden="true" />
-            {activeIncident.affectedPopulation.toLocaleString()} est. affected
+            {activeIncident.affectedPopulation.toLocaleString()} people in area
           </span>
-        </div>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
-          {feeds.map((feed) => {
-            const stale = isFeedStale(feed);
-            return (
-              <span
-                key={feed.id}
-                title={`${feed.sourceLabel} · Adapter: ${feed.adapterName} · ${feed.note}`}
-              >
-                <StatusBadge
-                  label={`${feed.name}: ${feed.status}${stale ? ` (${feed.lastUpdatedMinutesAgo}m STALE)` : ` (${feed.lastUpdatedMinutesAgo}m)`}`}
-                  tone={toneForFeedStatus(feed.status, stale)}
-                />
-              </span>
-            );
-          })}
         </div>
       </div>
 
       <div className="incident-controls">
-        <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 600 }}>
-          <span>Incident:</span>
-          <select
-            className="select select-sm"
-            aria-label="Select active demo incident"
-            value={activeIncident.id}
-            onChange={(e) => onSelectIncident(e.target.value)}
+        {incidents.length > 1 && (
+          <label
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              fontSize: 12.5,
+              fontWeight: 600,
+            }}
           >
-            {incidents.map((inc) => (
-              <option key={inc.id} value={inc.id}>
-                {inc.name} ({inc.code})
-              </option>
-            ))}
-          </select>
-        </label>
+            <span>Area:</span>
+            <select
+              className="select select-sm"
+              aria-label="Choose emergency area"
+              value={activeIncident.id}
+              onChange={(e) => onSelectIncident(e.target.value)}
+            >
+              {incidents.map((inc) => (
+                <option key={inc.id} value={inc.id}>
+                  {inc.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
 
         <button
           type="button"
           className="btn btn-primary btn-sm"
           onClick={onTriggerScenario}
-          title="Simulate an incoming hazard/supply update through the 6-agent deterministic loop"
+          title="Check roads, supplies, and trucks for new delivery suggestions"
         >
-          <Play size={13} aria-hidden="true" />
-          Simulate Update Cycle
+          <RefreshCw size={13} aria-hidden="true" />
+          Check for Updates
         </button>
       </div>
     </section>

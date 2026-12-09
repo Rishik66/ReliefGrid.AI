@@ -2,7 +2,7 @@ import React from 'react';
 import {
   Activity,
   Bot,
-  LayoutDashboard,
+  Home,
   Map,
   Package,
   Settings,
@@ -38,8 +38,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
     badge?: number;
     warn?: boolean;
   }[] = [
-    { id: 'overview', label: 'Overview', icon: <LayoutDashboard size={17} /> },
-    { id: 'map', label: 'Live Map', icon: <Map size={17} /> },
+    { id: 'overview', label: 'Home', icon: <Home size={17} /> },
+    { id: 'map', label: 'Map', icon: <Map size={17} /> },
     {
       id: 'supplies',
       label: 'Supplies',
@@ -56,12 +56,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
     },
     {
       id: 'agents',
-      label: 'AI Agents',
+      label: 'Smart Helpers',
       icon: <Bot size={17} />,
       badge: pendingRecommendationsCount > 0 ? pendingRecommendationsCount : undefined,
       warn: pendingRecommendationsCount > 0,
     },
-    { id: 'activity', label: 'Activity Log', icon: <Activity size={17} /> },
+    { id: 'activity', label: 'History', icon: <Activity size={17} /> },
   ];
 
   const handleSelect = (view: NavSection) => {
@@ -80,7 +80,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       )}
       <aside
         className={`sidebar ${mobileOpen ? 'open' : ''}`}
-        aria-label="Primary Navigation"
+        aria-label="Main Menu"
       >
         <div className="sidebar-brand">
           <div className="brand-mark">
@@ -89,7 +89,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
             <div>
               <div className="brand-name">ReliefGrid</div>
-              <span className="brand-sub">Emergency Logistics Ops</span>
+              <span className="brand-sub">Disaster Supply Helper</span>
             </div>
           </div>
           {mobileOpen && (
@@ -97,7 +97,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               type="button"
               className="icon-btn"
               onClick={onCloseMobile}
-              aria-label="Close navigation menu"
+              aria-label="Close menu"
               style={{ background: '#1e293b', color: '#fff', borderColor: '#334155' }}
             >
               <X size={16} />
@@ -106,7 +106,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
 
         <nav className="sidebar-nav">
-          <div className="nav-section-label">Command Center</div>
+          <div className="nav-section-label">Menu</div>
           {navItems.map((item) => (
             <button
               key={item.id}
@@ -128,7 +128,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           ))}
 
           <div className="nav-section-label" style={{ marginTop: 12 }}>
-            Administration
+            Account
           </div>
           <button
             type="button"
@@ -138,16 +138,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
           >
             <span className="nav-item-left">
               <Settings size={17} />
-              <span>Settings &amp; Feeds</span>
+              <span>Settings</span>
             </span>
           </button>
         </nav>
 
         <div className="sidebar-footer">
           <div className="demo-sidebar-note">
-            <strong>DEMO MODE ACTIVE</strong>
+            <strong>Offline Ready</strong>
             <br />
-            Synthetic feeds &amp; local rule agents only. External dispatch &amp; ERP APIs disconnected.
+            Save your city map in <strong>Map</strong> so you can still use it if the internet goes down.
           </div>
         </div>
       </aside>

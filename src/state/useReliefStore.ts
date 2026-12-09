@@ -125,7 +125,7 @@ export function useReliefStore() {
         ...prev,
         operator: { ...prev.operator, role },
       }));
-      pushToast('info', `Switched demo operator role to ${role}.`);
+      pushToast('info', `Role changed to ${role}.`);
     },
     [pushToast],
   );
@@ -143,7 +143,7 @@ export function useReliefStore() {
     setState((prev) => runDemoScenarioCycle(prev));
     pushToast(
       'info',
-      'Simulated hazard & triage cycle complete. New agent proposal ready for review.',
+      'Checked roads, stock, and trucks. A new suggestion is ready for you to review.',
     );
   }, [pushToast]);
 
@@ -151,14 +151,14 @@ export function useReliefStore() {
     const timeLabel = nowUtcLabel();
     setState((prev) => ({
       ...prev,
-      lastSyncLabel: `${timeLabel} (Demo Sim)`,
+      lastSyncLabel: timeLabel,
       feeds: prev.feeds.map((f) =>
         f.incidentId === prev.activeIncidentId
           ? {
               ...f,
               status: 'connected',
               lastUpdatedMinutesAgo: 0,
-              note: `Demo feed refreshed by operator at ${timeLabel}.`,
+              note: `Updated at ${timeLabel}.`,
             }
           : f,
       ),
@@ -172,18 +172,18 @@ export function useReliefStore() {
           id: `LOG-${Date.now()}`,
           incidentId: prev.activeIncidentId,
           timestampLabel: timeLabel,
-          actor: `${prev.operator.name} (${prev.operator.role})`,
+          actor: prev.operator.name,
           actorType: 'operator',
           severity: 'low',
-          affectedRecord: 'Incident Demo Feeds',
-          action: 'Manually refreshed simulated demo feeds',
+          affectedRecord: 'Status Update',
+          action: 'Refreshed road and supply updates',
           outcome: 'Completed',
-          details: 'Reset simulated feed staleness counters for current incident.',
+          details: 'Marked current information as up to date.',
         },
         ...prev.activityLog,
       ],
     }));
-    pushToast('success', 'Demo feeds refreshed for active incident.');
+    pushToast('success', 'Updates refreshed.');
   }, [pushToast]);
 
   const decideRecommendation = useCallback(
@@ -670,7 +670,25 @@ export function useReliefStore() {
     setState(fresh);
     setFocusedRecordId(null);
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
-    pushToast('info', 'Reset all demo data and logs to initial Riverbend baseline.');
+    pushToast('info', 'Restored starter workspace data.');
+  }, [pushToast]);
+
+  const clearWorkspaceData = useCallback(() => {
+    const base = createDemoBaselineState();
+    const blank: ReliefGridState = {
+      ...base,
+      hazardZones: [],
+      orders: [],
+      deliveries: [],
+      alerts: [],
+      recommendations: [],
+      agentEvents: [],
+      activityLog: [],
+    };
+    setState(blank);
+    setFocusedRecordId(null);
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(blank));
+    pushToast('info', 'Cleared sample deliveries, alerts, and history.');
   }, [pushToast]);
 
   // Verify Supabase connection & load public demo_incidents + auth session
@@ -790,24 +808,24 @@ export function useReliefStore() {
 
   const signOutCloud = useCallback(async () => {
     await signOutSupabase();
-    pushToast('info', 'Signed out of Supabase cloud sync (local demo mode continues).');
+    pushToast('info', 'Signed out. Your changes are still saved on this device.');
   }, [pushToast]);
 
   const syncNowToCloud = useCallback(async () => {
     if (!supabaseStatus.userId) {
-      pushToast('warning', 'Sign in to Supabase in Settings to persist your workspace.');
+      pushToast('warning', 'Sign in under Settings to save your data online.');
       return;
     }
     const { error } = await saveCloudWorkspace(supabaseStatus.userId, state);
     const logRes = await syncActivityEntriesToCloud(supabaseStatus.userId, state.activityLog);
     const errMsg = error || logRes.error;
     if (errMsg) {
-      pushToast('error', `Cloud sync failed: ${errMsg}`);
+      pushToast('error', `Could not save online: ${errMsg}`);
       setSupabaseStatus((prev) => ({ ...prev, error: errMsg }));
     } else {
       const ts = new Date().toLocaleTimeString();
       setSupabaseStatus((prev) => ({ ...prev, lastCloudSync: ts, error: null }));
-      pushToast('success', `Workspace & audit logs synced to Supabase (${ts}).`);
+      pushToast('success', `Saved online at ${ts}.`);
     }
   }, [supabaseStatus.userId, state, pushToast]);
 
@@ -836,6 +854,7 @@ export function useReliefStore() {
     updateNotificationPrefs,
     toggleSimulatedError,
     resetToDemoBaseline,
+    clearWorkspaceData,
     signInCloud,
     signUpCloud,
     signOutCloud,

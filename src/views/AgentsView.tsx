@@ -1,11 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import {
-  AlertTriangle,
   ArrowRight,
   Bot,
   Check,
   Edit3,
-  Play,
+  RefreshCw,
   ShieldCheck,
   X,
 } from 'lucide-react';
@@ -13,7 +12,6 @@ import type {
   AgentEvent,
   AgentProfile,
   AgentRecommendation,
-  AutonomyPolicy,
   NavSection,
   Supplier,
   Vehicle,
@@ -26,7 +24,6 @@ interface AgentsViewProps {
   agentEvents: AgentEvent[];
   suppliers: Supplier[];
   vehicles: Vehicle[];
-  autonomyPolicy: AutonomyPolicy;
   focusedRecordId: string | null;
   onClearFocus: () => void;
   onTriggerScenario: () => void;
@@ -41,10 +38,8 @@ interface AgentsViewProps {
 export const AgentsView: React.FC<AgentsViewProps> = ({
   agents,
   recommendations,
-  agentEvents,
   suppliers,
   vehicles,
-  autonomyPolicy,
   focusedRecordId,
   onClearFocus,
   onTriggerScenario,
@@ -75,30 +70,29 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {/* Honest Demo Agent Disclosure */}
       <div className="banner banner-info">
         <div>
-          <strong>Simulated Demo Agent Runtime:</strong> These 6 specialist agents run deterministic local coordination rules in your browser. External AI inference is disconnected. Safe assessments run automatically; reserving supplier stock or dispatching vehicles remains <strong>human-approval gated</strong>.
+          <strong>Smart Helpers:</strong> These helpers watch roads, supplies, and trucks to suggest safe deliveries. Nothing is ordered or sent until <strong>you click Approve</strong>.
         </div>
         <button
           type="button"
           className="btn btn-primary btn-sm"
           onClick={onTriggerScenario}
         >
-          <Play size={13} /> Run Simulated Update Cycle
+          <RefreshCw size={13} /> Check for New Suggestions
         </button>
       </div>
 
-      {/* 6 Specialist Agent Cards */}
+      {/* Simple 6 Helper Cards */}
       <div className="card">
         <div className="card-header">
           <div>
             <h2 className="card-title">
               <Bot size={16} />
-              Specialist Coordination Agents (6)
+              Your 6 Helpers
             </h2>
             <div className="card-subtitle">
-              Current operational status, monitored feeds, and latest deterministic findings
+              Each helper watches one part of your relief work
             </div>
           </div>
           <button
@@ -106,380 +100,255 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
             className="btn btn-sm"
             onClick={() => onNavigate('settings')}
           >
-            Autonomy Policy ({autonomyPolicy.autoPrioritizeRequests ? 'Guided Demo' : 'Manual'})
+            Helper Settings
           </button>
         </div>
         <div className="card-body">
           <div className="grid-3">
-            {agents.map((agent) => {
-              const tone =
-                agent.status === 'Flagged'
-                  ? 'warn'
-                  : agent.status === 'Awaiting Review'
-                    ? 'info'
-                    : agent.status === 'Active'
-                      ? 'safe'
-                      : 'neutral';
-
-              return (
-                <div key={agent.id} className="list-item-card">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                    <div>
-                      <div style={{ fontWeight: 700, fontSize: 14 }}>{agent.name}</div>
-                      <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                        {agent.shortRole}
-                      </div>
+            {agents.map((agent) => (
+              <div key={agent.id} className="list-item-card">
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: 14 }}>{agent.name}</div>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                      {agent.shortRole}
                     </div>
-                    <StatusBadge label={agent.status} tone={tone} />
                   </div>
-
-                  <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-                    <strong>Latest finding:</strong> {agent.latestFinding}
-                  </div>
-
-                  <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                    <strong>Inputs:</strong> {agent.inputsMonitored.join(', ')}
-                  </div>
-
-                  <div
-                    style={{
-                      marginTop: 'auto',
-                      paddingTop: 6,
-                      borderTop: '1px solid var(--border-subtle)',
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      fontSize: 11.5,
-                      color: 'var(--text-muted)',
-                    }}
-                  >
-                    <span>{agent.autonomyNote}</span>
-                    <span className="tabular" style={{ whiteSpace: 'nowrap', marginLeft: 6 }}>
-                      {agent.lastRunMinutesAgo}m ago
-                    </span>
-                  </div>
+                  <StatusBadge
+                    label={agent.status === 'Awaiting Review' ? 'Waiting' : 'Ready'}
+                    tone={agent.status === 'Awaiting Review' ? 'info' : 'safe'}
+                  />
                 </div>
-              );
-            })}
+                <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+                  {agent.latestFinding}
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       </div>
 
-      {/* Recommendations Queue + Causal Event Timeline */}
-      <div className="overview-grid">
-        <div className="card">
-          <div className="card-header">
-            <div>
-              <h2 className="card-title">
-                <ShieldCheck size={16} />
-                Agent Recommendations &amp; Proposals ({recommendations.length})
-              </h2>
-              <div className="card-subtitle">
-                Inspect evidence and confidence before accepting, editing, or rejecting
-              </div>
+      {/* Suggestions Waiting for You */}
+      <div className="card">
+        <div className="card-header">
+          <div>
+            <h2 className="card-title">
+              <ShieldCheck size={16} />
+              Suggestions ({recommendations.length})
+            </h2>
+            <div className="card-subtitle">
+              Approve a suggestion, change the truck/warehouse, or skip it
             </div>
           </div>
-          <div className="card-body">
-            {recommendations.length === 0 ? (
-              <EmptyPanel
-                title="No recommendations generated"
-                description="Click 'Run Simulated Update Cycle' above to generate a new coordination proposal."
-              />
-            ) : (
-              <div className="stack-list">
-                {recommendations.map((rec) => {
-                  const agent = agents.find((a) => a.id === rec.agentId);
-                  const isPending = rec.status === 'Pending Review';
-                  const isEditing = editingRecId === rec.id;
-                  const isHighlighted = highlightedRecId === rec.id;
+        </div>
+        <div className="card-body">
+          {recommendations.length === 0 ? (
+            <EmptyPanel
+              title="No suggestions right now"
+              description="Click 'Check for New Suggestions' above to see if any deliveries need help."
+            />
+          ) : (
+            <div className="stack-list">
+              {recommendations.map((rec) => {
+                const agent = agents.find((a) => a.id === rec.agentId);
+                const isPending = rec.status === 'Pending Review';
+                const isEditing = editingRecId === rec.id;
+                const isHighlighted = highlightedRecId === rec.id;
 
-                  return (
+                return (
+                  <div
+                    key={rec.id}
+                    className={`list-item-card ${isPending ? 'warn' : ''}`}
+                    style={
+                      isHighlighted
+                        ? { boxShadow: '0 0 0 2px var(--focus-ring)' }
+                        : undefined
+                    }
+                  >
                     <div
-                      key={rec.id}
-                      className={`list-item-card ${
-                        isPending ? 'warn' : ''
-                      }`}
-                      style={
-                        isHighlighted
-                          ? { boxShadow: '0 0 0 2px var(--focus-ring)' }
-                          : undefined
-                      }
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 8,
+                        flexWrap: 'wrap',
+                      }}
                     >
-                      <div
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          gap: 8,
-                          flexWrap: 'wrap',
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                          <span className="mono badge neutral">{rec.id}</span>
-                          <span className="badge info">{agent?.name ?? rec.agentId}</span>
-                          <span className="badge neutral">SIMULATED DEMO PROPOSAL</span>
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <StatusBadge
-                            label={rec.status}
-                            tone={
-                              rec.status === 'Pending Review'
-                                ? 'warn'
-                                : rec.status === 'Rejected'
-                                  ? 'danger'
-                                  : 'safe'
-                            }
-                          />
-                          <span className="tabular" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                            {rec.timestampLabel}
-                          </span>
-                        </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <span className="badge info">{agent?.name ?? 'Helper'}</span>
+                        <strong style={{ fontSize: 14 }}>{rec.title}</strong>
                       </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <StatusBadge
+                          label={
+                            rec.status === 'Pending Review'
+                              ? 'Needs Approval'
+                              : rec.status === 'Rejected'
+                                ? 'Skipped'
+                                : 'Approved'
+                          }
+                          tone={
+                            rec.status === 'Pending Review'
+                              ? 'warn'
+                              : rec.status === 'Rejected'
+                                ? 'danger'
+                                : 'safe'
+                          }
+                        />
+                        <span className="tabular" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                          {rec.timestampLabel}
+                        </span>
+                      </div>
+                    </div>
 
-                      <div style={{ fontWeight: 700, fontSize: 14 }}>{rec.title}</div>
-                      <div style={{ fontSize: 13 }}>{rec.summary}</div>
+                    <div style={{ fontSize: 13 }}>{rec.summary}</div>
+                    <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                      <strong>Why:</strong> {rec.explanation}
+                    </div>
+
+                    <div
+                      style={{
+                        background: 'var(--bg-surface-subtle)',
+                        padding: '8px 10px',
+                        borderRadius: 4,
+                        fontSize: 12.5,
+                      }}
+                    >
+                      <strong>Checked:</strong> {rec.evidence.join(' · ')}
+                    </div>
+
+                    {rec.decisionReason && (
                       <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-                        <strong>Why:</strong> {rec.explanation}
+                        <strong>Note:</strong> {rec.decisionReason}
                       </div>
+                    )}
 
-                      {/* Confidence Bar & Disclaimer */}
+                    {isPending && isEditing && (
                       <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 10,
-                          flexWrap: 'wrap',
-                          fontSize: 12.5,
-                        }}
+                        className="list-item-card"
+                        style={{ background: 'var(--bg-surface-subtle)', marginTop: 4 }}
                       >
-                        <span className="tabular" style={{ fontWeight: 700 }}>
-                          Confidence: {rec.confidencePct}%
-                        </span>
-                        <span className="confidence-bar-track" aria-hidden="true">
-                          <span
-                            className="confidence-bar-fill"
-                            style={{
-                              width: `${rec.confidencePct}%`,
-                              background:
-                                rec.confidencePct < 70
-                                  ? '#d97706'
-                                  : '#0f766e',
-                            }}
+                        <strong style={{ fontSize: 12.5 }}>Change Truck or Warehouse</strong>
+                        <div className="grid-2">
+                          {rec.proposedAction.type === 'assign-dispatch' && (
+                            <>
+                              <label className="form-label">
+                                Warehouse
+                                <select
+                                  className="select select-sm"
+                                  value={editSupplierId}
+                                  onChange={(e) => setEditSupplierId(e.target.value)}
+                                >
+                                  {suppliers
+                                    .filter((s) => s.operatingStatus !== 'Closed')
+                                    .map((s) => (
+                                      <option key={s.id} value={s.id}>
+                                        {s.name} ({s.operatingStatus})
+                                      </option>
+                                    ))}
+                                </select>
+                              </label>
+                              <label className="form-label">
+                                Truck / Van
+                                <select
+                                  className="select select-sm"
+                                  value={editVehicleId}
+                                  onChange={(e) => setEditVehicleId(e.target.value)}
+                                >
+                                  {vehicles
+                                    .filter((v) => v.status !== 'Maintenance')
+                                    .map((v) => (
+                                      <option key={v.id} value={v.id}>
+                                        {v.callsign} ({v.status}, max {v.maxCapacityKg} kg)
+                                      </option>
+                                    ))}
+                                </select>
+                              </label>
+                            </>
+                          )}
+                        </div>
+                        <label className="form-label">
+                          Note (optional)
+                          <input
+                            type="text"
+                            className="input input-sm"
+                            placeholder="Add a quick note..."
+                            value={decisionNote}
+                            onChange={(e) => setDecisionNote(e.target.value)}
                           />
-                        </span>
-                        <span style={{ color: 'var(--text-muted)' }}>{rec.confidenceNote}</span>
-                      </div>
-
-                      {/* Evidence List */}
-                      <div
-                        style={{
-                          background: 'var(--bg-surface-subtle)',
-                          padding: '8px 10px',
-                          borderRadius: 4,
-                          fontSize: 12.5,
-                        }}
-                      >
-                        <strong>Evidence &amp; Constraints Checked:</strong>
-                        <ul style={{ margin: '4px 0 0 18px', padding: 0 }}>
-                          {rec.evidence.map((ev, idx) => (
-                            <li key={idx}>{ev}</li>
-                          ))}
-                        </ul>
-                        <div style={{ marginTop: 4, fontSize: 12, color: 'var(--text-muted)' }}>
-                          Affected records: <span className="mono">{rec.affectedRecordIds.join(', ')}</span>
-                        </div>
-                      </div>
-
-                      {rec.decisionReason && (
-                        <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-                          <strong>Operator Decision Note:</strong> {rec.decisionReason}
-                        </div>
-                      )}
-
-                      {/* Edit & Override Controls */}
-                      {isPending && isEditing && (
-                        <div
-                          className="list-item-card"
-                          style={{ background: 'var(--bg-surface-subtle)', marginTop: 4 }}
-                        >
-                          <strong style={{ fontSize: 12.5 }}>Edit Assignment Before Approving</strong>
-                          <div className="grid-2">
-                            {rec.proposedAction.type === 'assign-dispatch' && (
-                              <>
-                                <label className="form-label">
-                                  Supplier
-                                  <select
-                                    className="select select-sm"
-                                    value={editSupplierId}
-                                    onChange={(e) => setEditSupplierId(e.target.value)}
-                                  >
-                                    {suppliers
-                                      .filter((s) => s.operatingStatus !== 'Closed')
-                                      .map((s) => (
-                                        <option key={s.id} value={s.id}>
-                                          {s.name} ({s.operatingStatus})
-                                        </option>
-                                      ))}
-                                  </select>
-                                </label>
-                                <label className="form-label">
-                                  Vehicle
-                                  <select
-                                    className="select select-sm"
-                                    value={editVehicleId}
-                                    onChange={(e) => setEditVehicleId(e.target.value)}
-                                  >
-                                    {vehicles
-                                      .filter((v) => v.status !== 'Maintenance')
-                                      .map((v) => (
-                                        <option key={v.id} value={v.id}>
-                                          {v.callsign} ({v.status}, {v.maxCapacityKg} kg)
-                                        </option>
-                                      ))}
-                                  </select>
-                                </label>
-                              </>
-                            )}
-                          </div>
-                          <label className="form-label">
-                            Decision Rationale (recorded in Activity Log)
-                            <input
-                              type="text"
-                              className="input input-sm"
-                              placeholder="Optional rationale for edit or rejection..."
-                              value={decisionNote}
-                              onChange={(e) => setDecisionNote(e.target.value)}
-                            />
-                          </label>
-                          <div style={{ display: 'flex', gap: 8 }}>
-                            <button
-                              type="button"
-                              className="btn btn-safe btn-sm"
-                              onClick={() => {
-                                const ok = onDecideRecommendation(rec.id, 'accept', {
-                                  vehicleId: editVehicleId || undefined,
-                                  supplierId: editSupplierId || undefined,
-                                  reason: decisionNote || undefined,
-                                });
-                                if (ok) setEditingRecId(null);
-                              }}
-                            >
-                              Save &amp; Approve
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-sm"
-                              onClick={() => setEditingRecId(null)}
-                            >
-                              Cancel
-                            </button>
-                          </div>
-                        </div>
-                      )}
-
-                      {isPending && !isEditing && (
-                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
+                        </label>
+                        <div style={{ display: 'flex', gap: 8 }}>
                           <button
                             type="button"
                             className="btn btn-safe btn-sm"
-                            onClick={() => onDecideRecommendation(rec.id, 'accept')}
+                            onClick={() => {
+                              const ok = onDecideRecommendation(rec.id, 'accept', {
+                                vehicleId: editVehicleId || undefined,
+                                supplierId: editSupplierId || undefined,
+                                reason: decisionNote || undefined,
+                              });
+                              if (ok) setEditingRecId(null);
+                            }}
                           >
-                            <Check size={13} /> Accept &amp; Execute
+                            Save &amp; Approve
                           </button>
                           <button
                             type="button"
                             className="btn btn-sm"
-                            onClick={() => startEditing(rec)}
+                            onClick={() => setEditingRecId(null)}
                           >
-                            <Edit3 size={13} /> Edit Proposal
+                            Cancel
                           </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {isPending && !isEditing && (
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
+                        <button
+                          type="button"
+                          className="btn btn-safe btn-sm"
+                          onClick={() => onDecideRecommendation(rec.id, 'accept')}
+                        >
+                          <Check size={13} /> Approve
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() => startEditing(rec)}
+                        >
+                          <Edit3 size={13} /> Change
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-danger-outline btn-sm"
+                          onClick={() =>
+                            onDecideRecommendation(rec.id, 'reject', {
+                              reason: 'Skipped by team member.',
+                            })
+                          }
+                        >
+                          <X size={13} /> Skip
+                        </button>
+                        {rec.proposedAction.deliveryId && (
                           <button
                             type="button"
-                            className="btn btn-danger-outline btn-sm"
+                            className="btn btn-sm"
+                            style={{ marginLeft: 'auto' }}
                             onClick={() =>
-                              onDecideRecommendation(rec.id, 'reject', {
-                                reason: 'Operator rejected proposal from AI Agents queue.',
-                              })
+                              onNavigate('deliveries', rec.proposedAction.deliveryId)
                             }
                           >
-                            <X size={13} /> Reject
+                            Open Delivery <ArrowRight size={12} />
                           </button>
-                          {rec.proposedAction.deliveryId && (
-                            <button
-                              type="button"
-                              className="btn btn-sm"
-                              style={{ marginLeft: 'auto' }}
-                              onClick={() =>
-                                onNavigate('deliveries', rec.proposedAction.deliveryId)
-                              }
-                            >
-                              View {rec.proposedAction.deliveryId} <ArrowRight size={12} />
-                            </button>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Causal Event Chain */}
-        <div className="card">
-          <div className="card-header">
-            <div>
-              <h2 className="card-title">Agent Event Chain</h2>
-              <div className="card-subtitle">
-                How one agent&apos;s finding triggered downstream coordination
-              </div>
-            </div>
-          </div>
-          <div className="card-body">
-            {agentEvents.length === 0 ? (
-              <EmptyPanel
-                title="No agent events recorded"
-                description="Run a simulated update cycle to observe causal agent triggers."
-              />
-            ) : (
-              <div className="stack-list">
-                {agentEvents.map((evt) => {
-                  const actor = agents.find((a) => a.id === evt.agentId);
-                  const parent = agents.find((a) => a.id === evt.triggeredByAgentId);
-                  return (
-                    <div key={evt.id} className="list-item-card">
-                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6 }}>
-                        <span style={{ fontWeight: 700, fontSize: 12.5 }}>
-                          Step {evt.stepNumber}: {actor?.name ?? evt.agentId}
-                        </span>
-                        <span className="tabular" style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-                          {evt.timestampLabel}
-                        </span>
+                        )}
                       </div>
-                      {parent && (
-                        <div style={{ fontSize: 11.5, color: 'var(--accent)', fontWeight: 600 }}>
-                          Triggered by → {parent.name}
-                        </div>
-                      )}
-                      <div style={{ fontSize: 12.5 }}>{evt.summary}</div>
-                      <div className="mono" style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-                        Records: {evt.affectedIds.join(', ')}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            <div className="banner banner-warn" style={{ marginTop: 14 }}>
-              <span style={{ display: 'inline-flex', gap: 6 }}>
-                <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 2 }} />
-                <span>
-                  Demo recommendations never guarantee field safety. Verify road closures and supplier counts before field movement.
-                </span>
-              </span>
+                    )}
+                  </div>
+                );
+              })}
             </div>
-          </div>
+          )}
         </div>
       </div>
     </div>

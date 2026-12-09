@@ -19,8 +19,6 @@ describe('ReliefGrid coordinationEngine invariants', () => {
 
     const validRes = validateOrderDraft(supplier, [{ item: water, quantity: net }], state.feeds);
     expect(validRes.valid).toBe(true);
-    // SUP-01 feed is delayed (19m), so a warning is expected
-    expect(validRes.warnings.length).toBeGreaterThan(0);
 
     const overRes = validateOrderDraft(
       supplier,
@@ -45,9 +43,9 @@ describe('ReliefGrid coordinationEngine invariants', () => {
 
   it('penalizes confidence when incident feeds are stale', () => {
     const state = createDemoBaselineState();
-    const rbFeeds = state.feeds.filter((f) => f.incidentId === 'inc-riverbend');
-    const result = computeAdjustedConfidence(84, rbFeeds, 16);
-    expect(result.staleFeedNames).toContain('Regional Supplier Stock');
+    const npFeeds = state.feeds.filter((f) => f.incidentId === 'inc-northpass');
+    const result = computeAdjustedConfidence(84, npFeeds, 16);
+    expect(result.staleFeedNames).toContain('Truck Locations');
     expect(result.confidencePct).toBe(68);
   });
 

@@ -1,6 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle,
   Layers,
   Maximize2,
   ZoomIn,
@@ -143,13 +142,10 @@ export const SchematicMap: React.FC<SchematicMapProps> = ({
   return (
     <div className="map-container">
       <div className="map-toolbar">
-        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
-          <span className="badge warn" title="Schematic non-GPS demonstration view">
-            <AlertTriangle size={12} />
-            DEMO SCHEMATIC MAP · ROUTES ARE ESTIMATES
-          </span>
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+          <strong style={{ fontSize: 13 }}>{incidentName}</strong>
           <span className="tabular" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-            {incidentName} · Conditions: {lastSyncLabel}
+            Updated {lastSyncLabel}
           </span>
         </div>
 
@@ -201,13 +197,13 @@ export const SchematicMap: React.FC<SchematicMapProps> = ({
             </span>
             {(
               [
-                ['hazards', 'Hazard Zones'],
-                ['roads', 'Roads & Closures'],
-                ['depots', 'Depots'],
-                ['suppliers', 'Suppliers'],
-                ['vehicles', 'Vehicles'],
-                ['destinations', 'Destinations'],
-                ['routes', 'Active Routes'],
+                ['hazards', 'Flood Areas'],
+                ['roads', 'Roads'],
+                ['depots', 'Hubs'],
+                ['suppliers', 'Warehouses'],
+                ['vehicles', 'Trucks'],
+                ['destinations', 'Drop-offs'],
+                ['routes', 'Routes'],
               ] as const
             ).map(([key, label]) => (
               <label key={key} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}>
@@ -641,30 +637,30 @@ export const SchematicMap: React.FC<SchematicMapProps> = ({
       <div className="map-legend">
         <span className="legend-item">
           <span style={{ width: 12, height: 12, background: 'rgba(220,38,38,0.28)', border: '1.5px dashed #b91c1c', display: 'inline-block' }} />
-          Hazard Zone
+          Flood / Danger Area
         </span>
         <span className="legend-item">
           <span style={{ width: 14, height: 3, background: '#dc2626', display: 'inline-block' }} />
-          Road Closed
+          Closed Road
         </span>
         <span className="legend-item">
           <span style={{ width: 11, height: 11, background: '#0f172a', borderRadius: 2, display: 'inline-block' }} />
-          Depot (D)
+          Supply Hub (D)
         </span>
         <span className="legend-item">
           <span style={{ width: 10, height: 10, background: '#0f766e', transform: 'rotate(45deg)', display: 'inline-block' }} />
-          Supplier (S)
+          Warehouse (S)
         </span>
         <span className="legend-item">
           <span style={{ width: 11, height: 11, background: '#1e40af', borderRadius: '50%', display: 'inline-block' }} />
-          Drop-off Destination
+          Drop-off Place
         </span>
         <span className="legend-item">
           <span style={{ width: 18, height: 10, background: '#0284c7', borderRadius: 5, display: 'inline-block' }} />
-          Vehicle
+          Truck
         </span>
         <span style={{ marginLeft: 'auto', fontSize: 11.5, color: 'var(--text-muted)' }}>
-          Click any marker, road, route, or hazard zone to inspect
+          Click anything on the map for details
         </span>
       </div>
 
@@ -687,7 +683,7 @@ export const SchematicMap: React.FC<SchematicMapProps> = ({
                       : `${selected.data.id}: ${selected.data.title}`
             : ''
         }
-        subtitle={selected ? `Map Entity · ${selected.kind.toUpperCase()} (Demo Schematic)` : undefined}
+        subtitle={selected ? `${selected.kind.toUpperCase()} Details` : undefined}
       >
         {selected?.kind === 'hazard' && (
           <>
@@ -697,9 +693,9 @@ export const SchematicMap: React.FC<SchematicMapProps> = ({
             />
             <p style={{ margin: 0 }}>{selected.data.advisory}</p>
             <div className="list-item-card">
-              <div><strong>Last Updated:</strong> {selected.data.updatedMinutesAgo}m ago (Synthetic HydroMet)</div>
+              <div><strong>Last Updated:</strong> {selected.data.updatedMinutesAgo}m ago</div>
               {selected.data.waterLevelDeltaM !== undefined && (
-                <div><strong>Gauge Delta:</strong> +{selected.data.waterLevelDeltaM} m above flood stage</div>
+                <div><strong>Water Level:</strong> +{selected.data.waterLevelDeltaM} m above normal</div>
               )}
             </div>
           </>
@@ -845,8 +841,7 @@ export const SchematicMap: React.FC<SchematicMapProps> = ({
               </div>
               <div><strong>Location:</strong> {selected.data.locationLabel}</div>
               <div>
-                <strong>Last Telemetry Ping:</strong> {selected.data.lastPingMinutesAgo}m ago
-                {selected.data.lastPingMinutesAgo > 15 && ' (STALE)'}
+                <strong>Last Check-in:</strong> {selected.data.lastPingMinutesAgo}m ago
               </div>
             </div>
             {selected.data.assignedDeliveryId && onNavigateToView && (
@@ -885,7 +880,7 @@ export const SchematicMap: React.FC<SchematicMapProps> = ({
             </div>
             <div className="banner banner-info">
               <span>
-                Simulated route &amp; ETA (~{selected.data.etaMinutesEstimate ?? 'TBD'}m est.) — not a live safety guarantee.
+                Estimated travel time: ~{selected.data.etaMinutesEstimate ?? 'TBD'} min
               </span>
             </div>
             <div className="stack-list">

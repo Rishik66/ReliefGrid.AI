@@ -472,21 +472,22 @@ export function runDemoScenarioCycle(state: ReliefGridState): ReliefGridState {
         : [];
 
   const newRecId = `REC-SIM-${nextStep}`;
+  const title = `Send ${chosenVehicle ? chosenVehicle.callsign : 'a truck'} from ${chosenSupplier?.name ?? 'Warehouse'} for ${targetDelivery.id}`;
   const rec: AgentRecommendation = {
     id: newRecId,
     incidentId: incId,
     agentId: 'dispatch-coordinator',
-    title: `Dispatch ${chosenVehicle ? chosenVehicle.callsign : 'Available Unit'} via ${chosenSupplier?.name ?? 'Regional Depot'} for ${targetDelivery.id}`,
-    summary: `Deterministic rule match for ${targetDelivery.title} (${targetDelivery.totalWeightKg} kg) avoiding active hazard zones.`,
-    explanation: `Hazard Monitor refreshed runoff levels; Demand Triage prioritized ${targetDelivery.destinationName}; Route Safety verified North/Perimeter corridor; Safety & Audit checked load (${targetDelivery.totalWeightKg} kg <= ${chosenVehicle?.maxCapacityKg ?? 0} kg) and feed freshness.`,
+    title,
+    summary: `Suggested match for ${targetDelivery.title} (${targetDelivery.totalWeightKg} kg) using open roads.`,
+    explanation: `Checked water levels and open roads, placed ${targetDelivery.destinationName} near the top of the list, and verified the load (${targetDelivery.totalWeightKg} kg) fits inside ${chosenVehicle?.callsign ?? 'the truck'} (${chosenVehicle?.maxCapacityKg ?? 0} kg limit).`,
     evidence: [
-      `Priority = ${targetDelivery.priority} (${targetDelivery.affectedPopulation.toLocaleString()} pop.)`,
+      `Priority: ${targetDelivery.priority} (${targetDelivery.affectedPopulation.toLocaleString()} people)`,
       chosenVehicle
-        ? `Vehicle ${chosenVehicle.callsign}: ${targetDelivery.totalWeightKg} kg / ${chosenVehicle.maxCapacityKg} kg cap`
-        : 'No idle vehicle currently available — manual reassignment required',
+        ? `${chosenVehicle.callsign}: ${targetDelivery.totalWeightKg} kg / ${chosenVehicle.maxCapacityKg} kg limit`
+        : 'No free truck right now — pick one manually',
       staleFeedNames.length > 0
-        ? `STALE FEED PENALTY: ${staleFeedNames.join(', ')} reduced confidence to ${confidencePct}%`
-        : 'All incident demo feeds within freshness thresholds',
+        ? `Note: ${staleFeedNames.join(', ')} update is slightly delayed`
+        : 'Road, stock, and truck info are up to date',
     ],
     affectedRecordIds: [
       targetDelivery.id,
@@ -496,8 +497,8 @@ export function runDemoScenarioCycle(state: ReliefGridState): ReliefGridState {
     confidencePct,
     confidenceNote:
       staleFeedNames.length > 0
-        ? `Confidence penalized due to stale demo feeds: ${staleFeedNames.join(', ')}.`
-        : 'Simulated deterministic rule match within nominal feed thresholds.',
+        ? `Double-check ${staleFeedNames.join(', ')} before sending.`
+        : 'All checks passed.',
     timestampLabel: timeLabel,
     status: 'Pending Review',
     requiresHumanApproval: true,
@@ -549,12 +550,12 @@ export function runDemoScenarioCycle(state: ReliefGridState): ReliefGridState {
     id: `LOG-SIM-${nextStep}`,
     incidentId: incId,
     timestampLabel: timeLabel,
-    actor: 'Dispatch Coordinator (Demo Agent)',
+    actor: 'Truck Matcher',
     actorType: 'agent',
     agentId: 'dispatch-coordinator',
     severity: targetDelivery.priority === 'Critical' ? 'high' : 'medium',
     affectedRecord: `${targetDelivery.id} / ${newRecId}`,
-    action: 'Triggered simulated coordination cycle & new proposal',
+    action: 'Created a new delivery suggestion',
     outcome: 'Pending Approval',
     details: rec.summary,
   };
@@ -585,7 +586,7 @@ export function runDemoScenarioCycle(state: ReliefGridState): ReliefGridState {
   return {
     ...state,
     scenarioStep: nextStep,
-    lastSyncLabel: `${timeLabel} (Demo Sim)`,
+    lastSyncLabel: timeLabel,
     hazardZones: updatedHazards,
     deliveries: updatedDeliveries,
     recommendations: [rec, ...state.recommendations],

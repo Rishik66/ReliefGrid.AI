@@ -151,18 +151,17 @@ export const OfflineCityMapCanvas: React.FC<OfflineCityMapCanvasProps> = ({
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
           <span className="badge safe">
             <Lock size={12} />
-            PRIVATE LOCAL MAP (THIS DEVICE ONLY)
+            ONLY VISIBLE ON THIS DEVICE
           </span>
           {isOfflineOrSimulated && (
             <span className="badge warn">
               <WifiOff size={12} />
-              OFFLINE MODE ACTIVE
+              OFFLINE MODE
             </span>
           )}
           <span style={{ fontSize: 12.5, fontWeight: 700 }}>{cityMap.cityName}</span>
           <span className="tabular" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-            {cityMap.tiles?.length ? `${cityMap.tiles.length} cached tiles` : `${cityMap.roads.length} roads`} ·{' '}
-            {cityMap.facilities.length} hubs · {cityMap.sourceLabel}
+            {cityMap.tiles?.length ? 'Saved for offline use' : `${cityMap.roads.length} roads`}
           </span>
         </div>
 
@@ -221,12 +220,7 @@ export const OfflineCityMapCanvas: React.FC<OfflineCityMapCanvasProps> = ({
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
           {(
             [
-              ...(cityMap.tiles?.length ? [['tiles', 'Street Tiles'] as const] : []),
-              ['majorRoads', 'Major Roads'],
-              ['localRoads', 'Streets'],
-              ['waterways', 'Waterways'],
-              ['medical', 'Hospitals/Clinics'],
-              ['shelters', 'Shelters & Civic'],
+              ...(cityMap.tiles?.length ? [['tiles', 'City Map'] as const] : []),
               ['markers', `My Pins (${cityMap.localMarkers.length})`],
             ] as const
           ).map(([key, label]) => (
@@ -253,7 +247,7 @@ export const OfflineCityMapCanvas: React.FC<OfflineCityMapCanvasProps> = ({
             }
           >
             <MapPinPlus size={13} />
-            {pinMode === 'road-blocked' ? 'Click Map to Place Block...' : 'Mark Road Blocked'}
+            {pinMode === 'road-blocked' ? 'Click Map to Drop Pin...' : 'Mark Road Blocked'}
           </button>
           <button
             type="button"
@@ -261,7 +255,7 @@ export const OfflineCityMapCanvas: React.FC<OfflineCityMapCanvasProps> = ({
             onClick={() => setPinMode((p) => (p === 'safe-point' ? null : 'safe-point'))}
           >
             <MapPinPlus size={13} />
-            {pinMode === 'safe-point' ? 'Click Map to Place Safe Point...' : 'Mark Safe Point'}
+            {pinMode === 'safe-point' ? 'Click Map to Drop Pin...' : 'Mark Safe Spot'}
           </button>
         </div>
       </div>
@@ -437,28 +431,11 @@ export const OfflineCityMapCanvas: React.FC<OfflineCityMapCanvasProps> = ({
 
       <div className="map-legend">
         <span className="legend-item">
-          <span style={{ width: 14, height: 3, background: '#475569', display: 'inline-block' }} />
-          Major Road
-        </span>
-        <span className="legend-item">
-          <span style={{ width: 14, height: 3, background: '#93c5fd', display: 'inline-block' }} />
-          Waterway
-        </span>
-        <span className="legend-item">
-          <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#b91c1c', display: 'inline-block' }} />
-          Hospital / Clinic
-        </span>
-        <span className="legend-item">
-          <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#0f766e', display: 'inline-block' }} />
-          Shelter / Civic Hub
-        </span>
-        <span className="legend-item">
           <span style={{ width: 0, height: 0, borderLeft: '6px solid transparent', borderRight: '6px solid transparent', borderBottom: '10px solid #b91c1c', display: 'inline-block' }} />
-          My Private Pin
+          My Saved Pins (Only Visible to You)
         </span>
         <span className="tabular" style={{ marginLeft: 'auto', fontSize: 11.5, color: 'var(--text-muted)' }}>
-          Center: {cityMap.bbox.centerLat}, {cityMap.bbox.centerLon} · Downloaded{' '}
-          {new Date(cityMap.downloadedAtIso).toLocaleString()}
+          Saved {new Date(cityMap.downloadedAtIso).toLocaleDateString()}
         </span>
       </div>
 
@@ -503,7 +480,7 @@ export const OfflineCityMapCanvas: React.FC<OfflineCityMapCanvasProps> = ({
               <strong>Class:</strong> {selected.data.highwayClass}
             </div>
             <div>
-              <strong>Storage:</strong> Cached locally in your browser&apos;s private IndexedDB
+              <strong>Saved Locally:</strong> Saved privately on this device only
             </div>
           </div>
         )}
