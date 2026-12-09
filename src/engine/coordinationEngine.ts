@@ -503,6 +503,12 @@ export function runDemoScenarioCycle(state: ReliefGridState): ReliefGridState {
     timestampLabel: timeLabel,
     status: 'Pending Review',
     requiresHumanApproval: true,
+    handoffTrace: `SENTINEL: Corridor Checked → ATLAS: ${chosenSupplier?.name ?? 'Warehouse'} (${confidencePct}% conf.) → ORION: ${chosenVehicle?.id ?? 'Vehicle'} Assigned`,
+    swarmSteps: [
+      { agent: 'SENTINEL', summary: 'Corridor Checked' },
+      { agent: 'ATLAS', summary: `${chosenSupplier?.name ?? 'Warehouse'} (${confidencePct}% conf.)` },
+      { agent: 'ORION', summary: `${chosenVehicle?.id ?? 'Vehicle'} Assigned` },
+    ],
     proposedAction: {
       type: 'assign-dispatch',
       deliveryId: targetDelivery.id,
@@ -725,6 +731,12 @@ export function runEmergencyCrisisSimulation(state: ReliefGridState): {
     timestampLabel: timeLabel,
     status: 'Pending Review',
     requiresHumanApproval: true,
+    handoffTrace: `SENTINEL: ${closedRoadName} Closed → ATLAS: Stock Verified → ORION: ${freeVehicle ? `${freeVehicle.id} Assigned` : 'Safe Detour Ready'}`,
+    swarmSteps: [
+      { agent: 'SENTINEL', summary: `${closedRoadName} Closed` },
+      { agent: 'ATLAS', summary: 'Stock Verified' },
+      { agent: 'ORION', summary: freeVehicle ? `${freeVehicle.id} Assigned` : 'Safe Detour Ready' },
+    ],
     proposedAction: {
       type: 'reroute-delivery',
       deliveryId: activeDelivery?.id,

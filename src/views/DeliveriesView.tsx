@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { AlertTriangle, Plus, Search, Truck } from 'lucide-react';
 import type {
   AgentProfile,
@@ -11,8 +11,10 @@ import type {
   Vehicle,
 } from '../types/reliefgrid';
 import { validateVehicleAssignment } from '../engine/coordinationEngine';
+import { sanitizeText, validateQuantityInput } from '../services/validators';
 import { DetailDrawer } from '../components/DetailDrawer';
-import { EmptyPanel, StatusBadge, toneForDeliveryStatus } from '../components/StatusBadge';
+import { EmptyPanel, StatusBadge } from '../components/StatusBadge';
+import { toneForDeliveryStatus } from '../components/statusTones';
 
 interface DeliveriesViewProps {
   deliveries: DeliveryMission[];
@@ -73,15 +75,14 @@ export const DeliveriesView: React.FC<DeliveriesViewProps> = ({
   const [reqItemId, setReqItemId] = useState(inventory[0]?.id ?? '');
   const [reqQty, setReqQty] = useState(30);
 
-  useEffect(() => {
-    if (!focusedRecordId) return;
-    const found = deliveries.find((d) => d.id === focusedRecordId);
-    if (found) {
-      setSelectedDeliveryId(found.id);
-      setVehicleSelection(found.vehicleId ?? '');
-      onClearFocus();
-    }
-  }, [focusedRecordId, deliveries, onClearFocus]);
+  const effectiveDeliveryId = useMemo(
+    () =>
+      selectedDeliveryId ??
+      (focusedRecordId && deliveries.some((d) => d.id === focusedRecordId)
+        ? focusedRecordId
+        : null),
+    [selectedDeliveryId, focusedRecordId, deliveries],
+  );
 
   const filtered = useMemo(() => {
     return deliveries.filter((d) => {
@@ -100,7 +101,7 @@ export const DeliveriesView: React.FC<DeliveriesViewProps> = ({
     });
   }, [deliveries, statusFilter, priorityFilter, search]);
 
-  const selectedDelivery = deliveries.find((d) => d.id === selectedDeliveryId);
+  const selectedDelivery = deliveries.find((d) => d.id === effectiveDeliveryId);
   const selectedAgent = agents.find((a) => a.id === selectedDelivery?.responsibleAgent);
   const assignedVehicle = vehicles.find((v) => v.id === selectedDelivery?.vehicleId);
 
@@ -120,12 +121,14 @@ export const DeliveriesView: React.FC<DeliveriesViewProps> = ({
 
   const handleCreateSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const qtyCheck = validateQuantityInput(reqQty, 50000);
+    if (!qtyCheck.ok) return;
     const res = onCreateRequest({
-      title: reqTitle,
+      title: sanitizeText(reqTitle, 140),
       destinationId: reqDestId,
       priority: reqPriority,
       inventoryItemId: reqItemId,
-      quantity: reqQty,
+      quantity: qtyCheck.value,
     });
     if (res.ok) {
       setCreateOpen(false);
@@ -212,12 +215,12 @@ export const DeliveriesView: React.FC<DeliveriesViewProps> = ({
               <table className="data-table">
               <thead>
                 <tr>
-                  <th>Delivery</th>
-                  <th>Going To</th>
-                  <th>Items</th>
-                  <th>Truck &amp; Warehouse</th>
-                  <th>Time &amp; Road</th>
-                  <th>Status</th>
+                  <th scope="col">Delivery</th>
+                  <th scope="col">Going To</th>
+                  <th scope="col">Items</th>
+                  <th scope="col">Truck &amp; Warehouse</th>
+                  <th scope="col">Time &amp; Road</th>
+                  <th scope="col">Status</th>
                 </tr>
               </thead>
               <tbody>
@@ -315,7 +318,10 @@ export const DeliveriesView: React.FC<DeliveriesViewProps> = ({
       {/* Delivery Detail Drawer */}
       <DetailDrawer
         open={Boolean(selectedDelivery)}
-        onClose={() => setSelectedDeliveryId(null)}
+        onClose={() => {
+          setSelectedDeliveryId(null);
+          onClearFocus();
+        }}
         title={selectedDelivery ? `${selectedDelivery.id}: ${selectedDelivery.title}` : ''}
         subtitle={
           selectedDelivery

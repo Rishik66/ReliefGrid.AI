@@ -7,7 +7,8 @@ import type {
   OperationalAlert,
 } from '../types/reliefgrid';
 import type { SupabaseSyncStatus } from '../services/supabaseClient';
-import { StatusBadge, toneForSeverity } from './StatusBadge';
+import { StatusBadge } from './StatusBadge';
+import { toneForSeverity } from './statusTones';
 
 interface TopBarProps {
   incident: Incident;

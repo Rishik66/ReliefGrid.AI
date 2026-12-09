@@ -6,6 +6,7 @@ import type {
   NotificationPrefs,
 } from '../types/reliefgrid';
 import type { SupabaseSyncStatus } from '../services/supabaseClient';
+import { validateEmailInput } from '../services/validators';
 import { StatusBadge } from '../components/StatusBadge';
 
 interface SettingsViewProps {
@@ -48,12 +49,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!authEmail.trim() || !authPassword) return;
+    const emailCheck = validateEmailInput(authEmail);
+    if (!emailCheck.ok || authPassword.length < 6) return;
     setAuthBusy(true);
     if (authMode === 'signin') {
-      await onSignInCloud(authEmail.trim(), authPassword);
+      await onSignInCloud(emailCheck.value, authPassword);
     } else {
-      await onSignUpCloud(authEmail.trim(), authPassword);
+      await onSignUpCloud(emailCheck.value, authPassword);
     }
     setAuthBusy(false);
   };

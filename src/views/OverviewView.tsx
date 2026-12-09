@@ -1,9 +1,8 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   Activity,
   AlertTriangle,
   ArrowRight,
-  Package,
   Truck,
 } from 'lucide-react';
 import type {
@@ -22,8 +21,10 @@ import type {
   Vehicle,
 } from '../types/reliefgrid';
 import { getNetAvailableQty, getStockStatus } from '../engine/coordinationEngine';
+import { KpiGrid } from '../components/KpiGrid';
 import { SchematicMap } from '../components/SchematicMap';
-import { EmptyPanel, StatusBadge, toneForSeverity } from '../components/StatusBadge';
+import { EmptyPanel, StatusBadge } from '../components/StatusBadge';
+import { toneForSeverity } from '../components/statusTones';
 
 interface OverviewViewProps {
   incident: Incident;
@@ -62,26 +63,43 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   onInspectAlert,
   onDecideRecommendation: _onDecideRecommendation,
 }) => {
-  const totalNetAvailable = inventory.reduce((s, i) => s + getNetAvailableQty(i), 0);
-  const totalReserved = inventory.reduce((s, i) => s + i.reservedQty, 0);
-  const atRiskItems = inventory.filter((i) => {
-    const sup = suppliers.find((s) => s.id === i.supplierId);
-    const st = getStockStatus(i, sup);
-    return st === 'Low Stock' || st === 'Unavailable';
-  });
+  const metrics = useMemo(() => {
+    const totalNetAvailable = inventory.reduce((s, i) => s + getNetAvailableQty(i), 0);
+    const totalReserved = inventory.reduce((s, i) => s + i.reservedQty, 0);
+    const atRiskItems = inventory.filter((i) => {
+      const sup = suppliers.find((s) => s.id === i.supplierId);
+      const st = getStockStatus(i, sup);
+      return st === 'Low Stock' || st === 'Unavailable';
+    });
 
-  const activeDeliveries = deliveries.filter(
-    (d) => d.status === 'In Transit' || d.status === 'Ready' || d.status === 'Planned',
-  );
-  const delayedDeliveries = deliveries.filter((d) => d.status === 'Delayed');
-  const needsHelp = deliveries.filter(
-    (d) => d.status === 'Unassigned' || d.status === 'Awaiting Approval',
-  );
+    const activeDeliveries = deliveries.filter(
+      (d) => d.status === 'In Transit' || d.status === 'Ready' || d.status === 'Planned',
+    );
+    const delayedDeliveries = deliveries.filter((d) => d.status === 'Delayed');
+    const needsHelp = deliveries.filter(
+      (d) => d.status === 'Unassigned' || d.status === 'Awaiting Approval',
+    );
 
-  const availableVehicles = vehicles.filter((v) => v.status === 'Available');
-  const inTransitVehicles = vehicles.filter((v) => v.status === 'In Transit');
-  const closedRoadsCount = roads.filter((r) => r.status === 'Closed').length;
-  const openTasks = [...delayedDeliveries, ...needsHelp];
+    const availableVehicles = vehicles.filter((v) => v.status === 'Available');
+    const inTransitVehicles = vehicles.filter((v) => v.status === 'In Transit');
+    const closedRoadsCount = roads.filter((r) => r.status === 'Closed').length;
+    const openTasks = [...delayedDeliveries, ...needsHelp];
+
+    return {
+      totalNetAvailable,
+      totalReserved,
+      atRiskCount: atRiskItems.length,
+      activeDeliveriesCount: activeDeliveries.length,
+      delayedDeliveriesCount: delayedDeliveries.length,
+      needsHelpCount: needsHelp.length,
+      availableVehiclesCount: availableVehicles.length,
+      inTransitVehiclesCount: inTransitVehicles.length,
+      closedRoadsCount,
+      openTasks,
+    };
+  }, [inventory, suppliers, deliveries, vehicles, roads]);
+
+  const { openTasks } = metrics;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -96,72 +114,20 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       </div>
 
       {/* 4 Simple Summary Cards */}
-      <div className="kpi-grid">
-        <div className="kpi-card">
-          <div className="kpi-label">
-            <span>Supplies Ready to Send</span>
-            <Package size={15} color="var(--safe-fg)" />
-          </div>
-          <div className="kpi-value tabular">
-            {totalNetAvailable.toLocaleString()}{' '}
-            <span style={{ fontSize: 14, fontWeight: 500, color: 'var(--text-muted)' }}>
-              items
-            </span>
-          </div>
-          <div className="kpi-detail tabular">
-            {totalReserved.toLocaleString()} packed ·{' '}
-            <span style={{ color: atRiskItems.length > 0 ? 'var(--warn-fg)' : 'var(--ok-fg)', fontWeight: 600 }}>
-              {atRiskItems.length} running low
-            </span>
-          </div>
-        </div>
-
-        <div className="kpi-card">
-          <div className="kpi-label">
-            <span>Deliveries</span>
-            <Truck size={15} color="var(--info-fg)" />
-          </div>
-          <div className="kpi-value tabular">
-            {activeDeliveries.length}{' '}
-            <span style={{ fontSize: 14, fontWeight: 500, color: 'var(--text-muted)' }}>
-              in progress
-            </span>
-          </div>
-          <div className="kpi-detail tabular">
-            <span style={{ color: delayedDeliveries.length > 0 ? 'var(--danger-fg)' : 'inherit', fontWeight: 600 }}>
-              {delayedDeliveries.length} delayed
-            </span>{' '}
-            · {needsHelp.length} waiting for a driver
-          </div>
-        </div>
-
-        <div className="kpi-card">
-          <div className="kpi-label">
-            <span>Trucks &amp; Vans</span>
-            <Truck size={15} color="var(--ok-fg)" />
-          </div>
-          <div className="kpi-value tabular">
-            {availableVehicles.length}{' '}
-            <span style={{ fontSize: 14, fontWeight: 500, color: 'var(--text-muted)' }}>
-              free
-            </span>
-          </div>
-          <div className="kpi-detail tabular">
-            {inTransitVehicles.length} on the road · {vehicles.length} total
-          </div>
-        </div>
-
-        <div className="kpi-card">
-          <div className="kpi-label">
-            <span>Closed Roads</span>
-            <AlertTriangle size={15} color="var(--warn-fg)" />
-          </div>
-          <div className="kpi-value tabular">{closedRoadsCount}</div>
-          <div className="kpi-detail">
-            {hazards.length} danger areas · {alerts.length} active alerts
-          </div>
-        </div>
-      </div>
+      <KpiGrid
+        totalNetAvailable={metrics.totalNetAvailable}
+        totalReserved={metrics.totalReserved}
+        atRiskCount={metrics.atRiskCount}
+        activeDeliveriesCount={metrics.activeDeliveriesCount}
+        delayedDeliveriesCount={metrics.delayedDeliveriesCount}
+        needsHelpCount={metrics.needsHelpCount}
+        availableVehiclesCount={metrics.availableVehiclesCount}
+        inTransitVehiclesCount={metrics.inTransitVehiclesCount}
+        totalVehiclesCount={vehicles.length}
+        closedRoadsCount={metrics.closedRoadsCount}
+        hazardsCount={hazards.length}
+        alertsCount={alerts.length}
+      />
 
       {/* Main Layout */}
       <div className="overview-grid">

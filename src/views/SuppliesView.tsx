@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ArrowUpDown, Building2, PackagePlus, Search } from 'lucide-react';
 import type {
   DataFeed,
@@ -17,7 +17,10 @@ import {
   validateOrderDraft,
 } from '../engine/coordinationEngine';
 import { DetailDrawer } from '../components/DetailDrawer';
-import { EmptyPanel, StatusBadge, toneForOrderStatus } from '../components/StatusBadge';
+import { OrderSuppliesModal } from '../components/OrderSuppliesModal';
+import { EmptyPanel, StatusBadge } from '../components/StatusBadge';
+import { toneForOrderStatus } from '../components/statusTones';
+import { sanitizeText } from '../services/validators';
 
 interface SuppliesViewProps {
   suppliers: Supplier[];
@@ -81,20 +84,14 @@ export const SuppliesView: React.FC<SuppliesViewProps> = ({
     useState<Extract<OrderStatus, 'Draft' | 'Awaiting Approval' | 'Reserved'>>('Awaiting Approval');
   const [draftNotes, setDraftNotes] = useState('');
 
-  useEffect(() => {
-    if (!focusedRecordId) return;
+  const effectiveSupplierId = useMemo(() => {
+    if (selectedSupplierId) return selectedSupplierId;
+    if (!focusedRecordId) return null;
     const matchedSup = suppliers.find((s) => s.id === focusedRecordId);
-    if (matchedSup) {
-      setSelectedSupplierId(matchedSup.id);
-      onClearFocus();
-      return;
-    }
+    if (matchedSup) return matchedSup.id;
     const matchedItem = inventory.find((i) => i.id === focusedRecordId);
-    if (matchedItem) {
-      setSelectedSupplierId(matchedItem.supplierId);
-      onClearFocus();
-    }
-  }, [focusedRecordId, suppliers, inventory, onClearFocus]);
+    return matchedItem ? matchedItem.supplierId : null;
+  }, [selectedSupplierId, focusedRecordId, suppliers, inventory]);
 
   const enrichedInventory = useMemo(() => {
     return inventory
@@ -144,9 +141,9 @@ export const SuppliesView: React.FC<SuppliesViewProps> = ({
     }
   };
 
-  const selectedSupplier = suppliers.find((s) => s.id === selectedSupplierId);
-  const selectedSupplierItems = inventory.filter((i) => i.supplierId === selectedSupplierId);
-  const selectedSupplierOrders = orders.filter((o) => o.supplierId === selectedSupplierId);
+  const selectedSupplier = suppliers.find((s) => s.id === effectiveSupplierId);
+  const selectedSupplierItems = inventory.filter((i) => i.supplierId === effectiveSupplierId);
+  const selectedSupplierOrders = orders.filter((o) => o.supplierId === effectiveSupplierId);
 
   // Order draft validation
   const draftSupplier = suppliers.find((s) => s.id === draftSupplierId);
@@ -187,7 +184,7 @@ export const SuppliesView: React.FC<SuppliesViewProps> = ({
         .filter((l) => l.quantity > 0)
         .map((l) => ({ inventoryItemId: l.item.id, quantity: l.quantity })),
       initialStatus: draftStatus,
-      notes: draftNotes,
+      notes: sanitizeText(draftNotes, 240),
     });
     if (res.ok) {
       setOrderModalOpen(false);
@@ -335,7 +332,7 @@ export const SuppliesView: React.FC<SuppliesViewProps> = ({
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>
+                  <th scope="col">
                     <button
                       type="button"
                       className="btn btn-sm"
@@ -345,8 +342,8 @@ export const SuppliesView: React.FC<SuppliesViewProps> = ({
                       Item <ArrowUpDown size={12} />
                     </button>
                   </th>
-                  <th>Warehouse</th>
-                  <th>
+                  <th scope="col">Warehouse</th>
+                  <th scope="col">
                     <button
                       type="button"
                       className="btn btn-sm"
@@ -356,7 +353,7 @@ export const SuppliesView: React.FC<SuppliesViewProps> = ({
                       Total <ArrowUpDown size={12} />
                     </button>
                   </th>
-                  <th>
+                  <th scope="col">
                     <button
                       type="button"
                       className="btn btn-sm"
@@ -366,7 +363,7 @@ export const SuppliesView: React.FC<SuppliesViewProps> = ({
                       Packed <ArrowUpDown size={12} />
                     </button>
                   </th>
-                  <th>
+                  <th scope="col">
                     <button
                       type="button"
                       className="btn btn-sm"
@@ -376,7 +373,7 @@ export const SuppliesView: React.FC<SuppliesViewProps> = ({
                       Ready to Send <ArrowUpDown size={12} />
                     </button>
                   </th>
-                  <th>Status</th>
+                  <th scope="col">Status</th>
                 </tr>
               </thead>
               <tbody>
@@ -468,12 +465,12 @@ export const SuppliesView: React.FC<SuppliesViewProps> = ({
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Order ID</th>
-                  <th>Supplier → Destination</th>
-                  <th>Items &amp; Weight</th>
-                  <th>Status</th>
-                  <th>Created</th>
-                  <th>Workflow Action</th>
+                  <th scope="col">Order ID</th>
+                  <th scope="col">Supplier → Destination</th>
+                  <th scope="col">Items &amp; Weight</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Created</th>
+                  <th scope="col">Workflow Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -574,7 +571,10 @@ export const SuppliesView: React.FC<SuppliesViewProps> = ({
       {/* Supplier Detail Drawer */}
       <DetailDrawer
         open={Boolean(selectedSupplier)}
-        onClose={() => setSelectedSupplierId(null)}
+        onClose={() => {
+          setSelectedSupplierId(null);
+          onClearFocus();
+        }}
         title={selectedSupplier?.name ?? ''}
         subtitle={
           selectedSupplier
@@ -673,203 +673,35 @@ export const SuppliesView: React.FC<SuppliesViewProps> = ({
       </DetailDrawer>
 
       {/* Create Draft Relief Order Modal */}
-      {orderModalOpen && (
-        <div
-          className="modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Create Draft Relief Order"
-        >
-          <div className="modal-panel">
-            <div className="drawer-header">
-              <div>
-                <h2 style={{ margin: 0, fontSize: 16 }}>Order Supplies</h2>
-                <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
-                  Checks available warehouse stock before saving your order
-                </div>
-              </div>
-              <button
-                type="button"
-                className="icon-btn"
-                onClick={() => setOrderModalOpen(false)}
-              >
-                Close
-              </button>
-            </div>
-
-            <form onSubmit={handleSubmitOrder} className="drawer-body">
-              <div className="grid-2">
-                <label className="form-label">
-                  Supplier
-                  <select
-                    className="select"
-                    value={draftSupplierId}
-                    onChange={(e) => {
-                      setDraftSupplierId(e.target.value);
-                      setDraftQuantities({});
-                    }}
-                  >
-                    {suppliers.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name} ({s.operatingStatus})
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <label className="form-label">
-                  Destination
-                  <select
-                    className="select"
-                    value={draftDestId}
-                    onChange={(e) => setDraftDestId(e.target.value)}
-                  >
-                    {locations
-                      .filter((l) => l.kind === 'destination')
-                      .map((l) => (
-                        <option key={l.id} value={l.id}>
-                          {l.name}
-                        </option>
-                      ))}
-                  </select>
-                </label>
-              </div>
-
-              <div className="grid-2">
-                <label className="form-label">
-                  Link Delivery Request (Optional)
-                  <select
-                    className="select"
-                    value={draftRequestId}
-                    onChange={(e) => setDraftRequestId(e.target.value)}
-                  >
-                    <option value="">Standalone Order</option>
-                    {deliveries.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.id}: {d.destinationName}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <label className="form-label">
-                  Initial Order Status
-                  <select
-                    className="select"
-                    value={draftStatus}
-                    onChange={(e) =>
-                      setDraftStatus(
-                        e.target.value as Extract<
-                          OrderStatus,
-                          'Draft' | 'Awaiting Approval' | 'Reserved'
-                        >,
-                      )
-                    }
-                  >
-                    <option value="Draft">Draft</option>
-                    <option value="Awaiting Approval">Needs Approval</option>
-                    <option value="Reserved">Reserve Stock Now</option>
-                  </select>
-                </label>
-              </div>
-
-              <div>
-                <div style={{ fontWeight: 600, fontSize: 12.5, marginBottom: 6 }}>
-                  Supply Quantities ({draftSupplier?.name})
-                </div>
-                <div className="stack-list">
-                  {draftSupplierItems.map((item) => {
-                    const net = getNetAvailableQty(item);
-                    const qty = draftQuantities[item.id] ?? 0;
-                    const over = qty > net;
-                    return (
-                      <div key={item.id} className="list-item-card">
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-                          <div>
-                            <div style={{ fontWeight: 600 }}>{item.name}</div>
-                            <div className="tabular" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                              Net available: {net} {item.unit} · {item.weightPerUnitKg} kg/{item.unit}
-                            </div>
-                          </div>
-                          <input
-                            type="number"
-                            min={0}
-                            max={Math.max(net, 9999)}
-                            aria-label={`Quantity for ${item.name}`}
-                            className="input input-sm tabular"
-                            style={{
-                              width: 96,
-                              borderColor: over ? 'var(--danger-fg)' : undefined,
-                            }}
-                            value={qty}
-                            onChange={(e) =>
-                              setDraftQuantities((prev) => ({
-                                ...prev,
-                                [item.id]: Math.max(0, Number(e.target.value) || 0),
-                              }))
-                            }
-                          />
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <label className="form-label">
-                Operational Notes
-                <input
-                  type="text"
-                  className="input"
-                  placeholder="e.g. Priority cold-chain loading instructions"
-                  value={draftNotes}
-                  onChange={(e) => setDraftNotes(e.target.value)}
-                />
-              </label>
-
-              {draftValidation.warnings.map((w, i) => (
-                <div key={i} className="banner banner-warn">
-                  {w}
-                </div>
-              ))}
-              {draftValidation.errors.map((err, i) => (
-                <div key={i} className="banner banner-danger">
-                  {err}
-                </div>
-              ))}
-
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  paddingTop: 6,
-                }}
-              >
-                <span className="tabular" style={{ fontSize: 13, fontWeight: 600 }}>
-                  Estimated Weight: {draftWeightKg.toLocaleString()} kg
-                </span>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <button
-                    type="button"
-                    className="btn"
-                    onClick={() => setOrderModalOpen(false)}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className="btn btn-primary"
-                    disabled={!draftValidation.valid}
-                  >
-                    Save Order
-                  </button>
-                </div>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <OrderSuppliesModal
+        open={orderModalOpen}
+        onClose={() => setOrderModalOpen(false)}
+        onSubmit={handleSubmitOrder}
+        suppliers={suppliers}
+        locations={locations}
+        deliveries={deliveries}
+        draftSupplierId={draftSupplierId}
+        onChangeSupplierId={(id) => {
+          setDraftSupplierId(id);
+          setDraftQuantities({});
+        }}
+        draftDestId={draftDestId}
+        onChangeDestId={setDraftDestId}
+        draftRequestId={draftRequestId}
+        onChangeRequestId={setDraftRequestId}
+        draftStatus={draftStatus}
+        onChangeStatus={setDraftStatus}
+        draftSupplier={draftSupplier}
+        draftSupplierItems={draftSupplierItems}
+        draftQuantities={draftQuantities}
+        onChangeQuantity={(itemId, qty) =>
+          setDraftQuantities((prev) => ({ ...prev, [itemId]: qty }))
+        }
+        draftNotes={draftNotes}
+        onChangeNotes={setDraftNotes}
+        draftValidation={draftValidation}
+        draftWeightKg={draftWeightKg}
+      />
     </div>
   );
 };

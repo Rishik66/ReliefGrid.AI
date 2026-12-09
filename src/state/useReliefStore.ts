@@ -378,7 +378,7 @@ export function useReliefStore() {
       pushToast('success', `Order ${newOrderId} created (${params.initialStatus}).`);
       return { ok: true };
     },
-    [state.suppliers, state.inventory, state.feeds, state.orders.length, state.activeIncidentId, state.operator, pushToast],
+    [state, pushToast],
   );
 
   const updateOrderStatus = useCallback(
@@ -453,7 +453,7 @@ export function useReliefStore() {
       });
       pushToast('success', `Order ${orderId} updated to ${nextStatus}.`);
     },
-    [state.orders, state.suppliers, state.inventory, state.feeds, pushToast],
+    [state, pushToast],
   );
 
   const createDeliveryRequest = useCallback(

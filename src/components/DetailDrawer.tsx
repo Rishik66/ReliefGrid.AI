@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 
 interface DetailDrawerProps {
@@ -16,8 +16,11 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
   onClose,
   children,
 }) => {
+  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+
   useEffect(() => {
     if (!open) return;
+    closeBtnRef.current?.focus();
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
@@ -48,6 +51,7 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
             )}
           </div>
           <button
+            ref={closeBtnRef}
             type="button"
             className="icon-btn"
             onClick={onClose}

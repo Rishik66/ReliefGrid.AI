@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   Bot,
@@ -32,6 +32,11 @@ import {
   runBuiltInAssistant,
   type AssistantActionProposal,
 } from '../services/aiAssistant';
+import {
+  formatRecommendationHandoffTrace,
+  getSwarmStatusSnapshot,
+} from '../services/swarmCoordinator';
+import { validatePromptInput } from '../services/validators';
 import { EmptyPanel, StatusBadge } from '../components/StatusBadge';
 
 interface AgentsViewProps {
@@ -115,7 +120,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
   locations,
   recommendations,
   focusedRecordId,
-  onClearFocus,
+  onClearFocus: _onClearFocus,
   onTriggerScenario,
   onDecideRecommendation,
   onAssignVehicle,
@@ -147,27 +152,41 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
   const [editVehicleId, setEditVehicleId] = useState<string>('');
   const [editSupplierId, setEditSupplierId] = useState<string>('');
   const [decisionNote, setDecisionNote] = useState<string>('');
-  const [highlightedRecId, setHighlightedRecId] = useState<string | null>(null);
+  const nextTurnIdRef = useRef(1);
+
+  const swarmAgents = useMemo(
+    () =>
+      getSwarmStatusSnapshot({
+        roads,
+        hazards,
+        suppliers,
+        inventory,
+        vehicles,
+        deliveries,
+      }),
+    [roads, hazards, suppliers, inventory, vehicles, deliveries],
+  );
 
   useEffect(() => {
     void checkServerAiStatus().then(setAiServerInfo);
   }, []);
 
-  useEffect(() => {
-    if (!focusedRecordId) return;
-    const found = recommendations.find((r) => r.id === focusedRecordId);
-    if (found) {
-      setHighlightedRecId(found.id);
-      onClearFocus();
-    }
-  }, [focusedRecordId, recommendations, onClearFocus]);
+  const highlightedRecId = useMemo(
+    () =>
+      focusedRecordId && recommendations.some((r) => r.id === focusedRecordId)
+        ? focusedRecordId
+        : null,
+    [focusedRecordId, recommendations],
+  );
 
   const sendQuestion = async (questionText: string) => {
-    const q = questionText.trim();
-    if (!q || thinking) return;
+    const validated = validatePromptInput(questionText);
+    if (!validated.ok || thinking) return;
+    const q = validated.value;
 
+    const uId = `u-${nextTurnIdRef.current++}`;
     const userTurn: ChatTurn = {
-      id: `u-${Date.now()}`,
+      id: uId,
       role: 'user',
       text: q,
     };
@@ -192,8 +211,9 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
         { forceOffline: offlineMode, timeoutMs: 8000 },
       );
 
+      const aId = `a-${nextTurnIdRef.current++}`;
       const assistantTurn: ChatTurn = {
-        id: `a-${Date.now()}`,
+        id: aId,
         role: 'assistant',
         text: reply.reply,
         sourceLabel:
@@ -215,10 +235,11 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
         deliveries,
         locations,
       });
+      const aId = `a-${nextTurnIdRef.current++}`;
       setChat((prev) => [
         ...prev,
         {
-          id: `a-${Date.now()}`,
+          id: aId,
           role: 'assistant',
           text: fallback.reply,
           sourceLabel: 'Answered via Local Offline Engine',
@@ -363,6 +384,28 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
         </div>
 
         <div className="card-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {/* Compact Autonomous Swarm Status Header */}
+          <div
+            className="banner banner-info"
+            style={{ alignItems: 'center', flexWrap: 'wrap', padding: '8px 12px' }}
+          >
+            <span style={{ fontSize: 12.5, fontWeight: 700 }}>
+              Autonomous Swarm Online · 3 Agents: SENTINEL · ATLAS · ORION
+            </span>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {swarmAgents.map((agent) => (
+                <span
+                  key={agent.role}
+                  className={`badge ${agent.status === 'Alert' ? 'warn' : 'safe'}`}
+                  title={`${agent.title}: ${agent.latestNote}`}
+                  style={{ fontSize: 11 }}
+                >
+                  {agent.role}: {agent.latestNote}
+                </span>
+              ))}
+            </div>
+          </div>
+
           {/* Quick One-Tap Questions */}
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             {QUICK_PROMPTS.map((prompt) => (
@@ -381,6 +424,8 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
           {/* Conversation History */}
           <div
             className="stack-list"
+            aria-live="polite"
+            aria-label="AI Assistant conversation"
             style={{
               maxHeight: 460,
               overflowY: 'auto',
@@ -435,6 +480,13 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
                     {turn.actions.map((act) => (
                       <div key={act.id} className="list-item-card warn">
                         <div style={{ fontWeight: 700, fontSize: 13 }}>{act.title}</div>
+                        {act.handoffTrace && (
+                          <div style={{ marginTop: 2 }}>
+                            <span className="badge info" style={{ fontSize: 11 }}>
+                              {act.handoffTrace}
+                            </span>
+                          </div>
+                        )}
                         <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
                           {act.summary}
                         </div>
@@ -569,6 +621,11 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
                     </div>
 
                     <div style={{ fontSize: 13 }}>{rec.summary}</div>
+                    <div>
+                      <span className="badge info" style={{ fontSize: 11 }}>
+                        {formatRecommendationHandoffTrace(rec)}
+                      </span>
+                    </div>
                     <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
                       <strong>Why:</strong> {rec.explanation}
                     </div>

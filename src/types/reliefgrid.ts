@@ -250,6 +250,13 @@ export interface AgentProfile {
   autonomyNote: string;
 }
 
+export type SwarmAgentRole = 'SENTINEL' | 'ATLAS' | 'ORION';
+
+export interface SwarmHandoffStep {
+  agent: SwarmAgentRole;
+  summary: string;
+}
+
 export interface AgentRecommendation {
   id: string;
   incidentId: string;
@@ -264,6 +271,8 @@ export interface AgentRecommendation {
   timestampLabel: string;
   status: 'Pending Review' | 'Accepted' | 'Edited & Accepted' | 'Rejected';
   requiresHumanApproval: boolean;
+  handoffTrace?: string;
+  swarmSteps?: SwarmHandoffStep[];
   proposedAction: {
     type: 'assign-dispatch' | 'reroute-delivery' | 'reserve-supply' | 'reprioritize-request';
     deliveryId?: string;

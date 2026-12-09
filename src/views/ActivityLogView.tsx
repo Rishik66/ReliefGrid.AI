@@ -98,10 +98,10 @@ export const ActivityLogView: React.FC<ActivityLogViewProps> = ({ entries }) => 
           <table className="data-table">
             <thead>
               <tr>
-                <th>Time</th>
-                <th>Who</th>
-                <th>What Happened</th>
-                <th>Result</th>
+                <th scope="col">Time</th>
+                <th scope="col">Who</th>
+                <th scope="col">What Happened</th>
+                <th scope="col">Result</th>
               </tr>
             </thead>
             <tbody>

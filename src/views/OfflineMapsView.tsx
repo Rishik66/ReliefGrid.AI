@@ -23,6 +23,7 @@ import {
   downloadCityMapFromOSM,
   searchCityOnNominatim,
 } from '../services/cityMapDownloader';
+import { validateCityQuery } from '../services/validators';
 
 interface OfflineMapsViewProps {
   onCountChange?: (count: number) => void;
@@ -71,16 +72,34 @@ export const OfflineMapsView: React.FC<OfflineMapsViewProps> = ({
   };
 
   useEffect(() => {
-    void refreshSavedMaps();
+    let mounted = true;
+    void listOfflineMaps()
+      .then((maps) => {
+        if (!mounted) return;
+        setSavedMaps(maps);
+        onCountChange?.(maps.length);
+        if (maps.length > 0) {
+          setActiveOfflineMapId((prev) =>
+            prev && maps.some((m) => m.id === prev) ? prev : maps[0].id,
+          );
+        }
+      })
+      .catch((err) => {
+        if (!mounted) return;
+        setOfflineError(
+          err instanceof Error ? err.message : 'Unable to open saved maps on this device.',
+        );
+      });
     const onOnline = () => setBrowserOnline(true);
     const onOffline = () => setBrowserOnline(false);
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
     return () => {
+      mounted = false;
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
     };
-  }, []);
+  }, [onCountChange]);
 
   const handleSearchCity = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -92,13 +111,17 @@ export const OfflineMapsView: React.FC<OfflineMapsViewProps> = ({
       );
       return;
     }
-    if (!cityQuery.trim()) return;
+    const qCheck = validateCityQuery(cityQuery);
+    if (!qCheck.ok) {
+      setOfflineError(qCheck.error);
+      return;
+    }
     setSearching(true);
     try {
-      const results = await searchCityOnNominatim(cityQuery);
+      const results = await searchCityOnNominatim(qCheck.value);
       setSearchResults(results);
       if (results.length === 0) {
-        setOfflineError(`Could not find "${cityQuery}". Try adding the state or country name.`);
+        setOfflineError(`Could not find "${qCheck.value}". Try adding the state or country name.`);
       }
     } catch (err) {
       setOfflineError(
