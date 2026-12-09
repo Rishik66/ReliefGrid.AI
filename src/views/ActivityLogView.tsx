@@ -68,7 +68,7 @@ export const ActivityLogView: React.FC<ActivityLogViewProps> = ({ entries }) => 
           >
             <option value="ALL">Everyone</option>
             <option value="operator">Team Members</option>
-            <option value="agent">Smart Helpers</option>
+            <option value="agent">ReliefGrid AI</option>
           </select>
 
           <select
@@ -110,7 +110,9 @@ export const ActivityLogView: React.FC<ActivityLogViewProps> = ({ entries }) => 
                   <td className="tabular" style={{ whiteSpace: 'nowrap', fontWeight: 600 }}>
                     {entry.timestampLabel}
                   </td>
-                  <td style={{ fontWeight: 600 }}>{entry.actor}</td>
+                  <td style={{ fontWeight: 600 }}>
+                    {entry.actorType === 'agent' ? 'ReliefGrid AI' : entry.actor}
+                  </td>
                   <td>
                     <div style={{ fontWeight: 600 }}>{entry.action}</div>
                     <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>

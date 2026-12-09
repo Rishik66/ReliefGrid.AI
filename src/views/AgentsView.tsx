@@ -12,15 +12,20 @@ import {
 import type {
   AgentRecommendation,
   DeliveryMission,
+  DeliveryStatus,
+  HazardZone,
   Incident,
   InventoryItem,
   MapLocationNode,
   NavSection,
+  OrderStatus,
   PriorityLevel,
+  ReliefOrder,
   RoadSegment,
   Supplier,
   Vehicle,
 } from '../types/reliefgrid';
+import type { DisasterId } from '../data/safetyGuides';
 import {
   askReliefGridAssistant,
   checkServerAiStatus,
@@ -30,9 +35,11 @@ import { EmptyPanel, StatusBadge } from '../components/StatusBadge';
 
 interface AgentsViewProps {
   incident: Incident;
+  hazards: HazardZone[];
   roads: RoadSegment[];
   suppliers: Supplier[];
   inventory: InventoryItem[];
+  orders: ReliefOrder[];
   vehicles: Vehicle[];
   deliveries: DeliveryMission[];
   locations: MapLocationNode[];
@@ -47,6 +54,15 @@ interface AgentsViewProps {
   ) => boolean;
   onAssignVehicle: (deliveryId: string, vehicleId: string) => { ok: boolean; error?: string };
   onRerouteDelivery: (deliveryId: string) => void;
+  onUpdateDeliveryStatus: (deliveryId: string, status: DeliveryStatus) => void;
+  onCreateOrder: (params: {
+    supplierId: string;
+    destinationId: string;
+    lines: { inventoryItemId: string; quantity: number }[];
+    initialStatus: Extract<OrderStatus, 'Draft' | 'Awaiting Approval' | 'Reserved'>;
+    notes: string;
+  }) => { ok: boolean; error?: string };
+  onUpdateOrderStatus: (orderId: string, status: OrderStatus) => void;
   onCreateRequest: (params: {
     title: string;
     destinationId: string;
@@ -54,6 +70,7 @@ interface AgentsViewProps {
     inventoryItemId: string;
     quantity: number;
   }) => { ok: boolean; error?: string };
+  onOpenSafetyGuide: (disasterId: DisasterId) => void;
   onNavigate: (view: NavSection, recordId?: string) => void;
 }
 
@@ -66,17 +83,21 @@ interface ChatTurn {
 }
 
 const QUICK_PROMPTS = [
-  'What needs help first right now?',
+  'Handle everything urgent right now',
   'Find a safe route for delayed deliveries',
   'Match a free truck to a waiting delivery',
-  'Which supplies are running low?',
+  'Check low supplies & order restock',
+  'Earthquake safety steps & guide',
+  'Open offline city map downloader',
 ];
 
 export const AgentsView: React.FC<AgentsViewProps> = ({
   incident,
+  hazards,
   roads,
   suppliers,
   inventory,
+  orders,
   vehicles,
   deliveries,
   locations,
@@ -87,7 +108,11 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
   onDecideRecommendation,
   onAssignVehicle,
   onRerouteDelivery,
+  onUpdateDeliveryStatus,
+  onCreateOrder,
+  onUpdateOrderStatus,
   onCreateRequest,
+  onOpenSafetyGuide,
   onNavigate,
 }) => {
   const [aiServerInfo, setAiServerInfo] = useState<{
@@ -101,7 +126,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
     {
       id: 'welcome',
       role: 'assistant',
-      text: `Hi! I am your ReliefGrid AI Assistant for ${incident.name}. Ask me anything—I can check floods and closed roads, find supplies, pick safe detours, match trucks, or prepare new requests for your approval.`,
+      text: `Hi! I am ReliefGrid AI — your single assistant for everything: road & flood checks, warehouse orders, truck matching, safe detours, disaster safety guides, and offline maps.`,
     },
   ]);
 
@@ -140,9 +165,11 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
     try {
       const reply = await askReliefGridAssistant(q, {
         incident,
+        hazards,
         roads,
         suppliers,
         inventory,
+        orders,
         vehicles,
         deliveries,
         locations,
@@ -164,29 +191,60 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
     }
   };
 
+  const executeAction = (action: AssistantActionProposal) => {
+    if (action.type === 'assign-dispatch' && action.deliveryId && action.vehicleId) {
+      onAssignVehicle(action.deliveryId, action.vehicleId);
+    } else if (action.type === 'reroute-delivery' && action.deliveryId) {
+      onRerouteDelivery(action.deliveryId);
+    } else if (
+      action.type === 'update-delivery-status' &&
+      action.deliveryId &&
+      action.newDeliveryStatus
+    ) {
+      onUpdateDeliveryStatus(action.deliveryId, action.newDeliveryStatus);
+    } else if (
+      action.type === 'create-order' &&
+      action.supplierId &&
+      action.destinationId &&
+      action.inventoryItemId
+    ) {
+      onCreateOrder({
+        supplierId: action.supplierId,
+        destinationId: action.destinationId,
+        lines: [{ inventoryItemId: action.inventoryItemId, quantity: action.quantity ?? 20 }],
+        initialStatus: 'Reserved',
+        notes: `Prepared by ReliefGrid AI: ${action.title}`,
+      });
+    } else if (action.type === 'update-order-status' && action.orderId && action.newOrderStatus) {
+      onUpdateOrderStatus(action.orderId, action.newOrderStatus);
+    } else if (
+      action.type === 'create-request' &&
+      action.destinationId &&
+      action.inventoryItemId
+    ) {
+      onCreateRequest({
+        title: action.title,
+        destinationId: action.destinationId,
+        priority: action.priority ?? 'High',
+        inventoryItemId: action.inventoryItemId,
+        quantity: action.quantity ?? 20,
+      });
+    } else if (action.type === 'scan-all') {
+      onTriggerScenario();
+    } else if (action.type === 'open-safety-guide' && action.disasterId) {
+      onOpenSafetyGuide(action.disasterId);
+    } else if (action.type === 'navigate-view' && action.targetView) {
+      onNavigate(action.targetView, action.deliveryId ?? action.orderId ?? action.supplierId);
+    }
+  };
+
   const handleChatAction = (
     turnId: string,
     action: AssistantActionProposal,
     decision: 'approved' | 'skipped',
   ) => {
     if (decision === 'approved') {
-      if (action.type === 'assign-dispatch' && action.deliveryId && action.vehicleId) {
-        onAssignVehicle(action.deliveryId, action.vehicleId);
-      } else if (action.type === 'reroute-delivery' && action.deliveryId) {
-        onRerouteDelivery(action.deliveryId);
-      } else if (
-        action.type === 'create-request' &&
-        action.destinationId &&
-        action.inventoryItemId
-      ) {
-        onCreateRequest({
-          title: action.title,
-          destinationId: action.destinationId,
-          priority: action.priority ?? 'High',
-          inventoryItemId: action.inventoryItemId,
-          quantity: action.quantity ?? 20,
-        });
-      }
+      executeAction(action);
     }
 
     setChat((prev) =>
@@ -197,6 +255,25 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
               ...turn,
               actions: turn.actions?.map((a) =>
                 a.id === action.id ? { ...a, status: decision } : a,
+              ),
+            },
+      ),
+    );
+  };
+
+  const handleApproveAllTurn = (turnId: string, actions: AssistantActionProposal[]) => {
+    const pendingList = actions.filter((a) => !a.status || a.status === 'pending');
+    for (const act of pendingList) {
+      executeAction(act);
+    }
+    setChat((prev) =>
+      prev.map((turn) =>
+        turn.id !== turnId
+          ? turn
+          : {
+              ...turn,
+              actions: turn.actions?.map((a) =>
+                !a.status || a.status === 'pending' ? { ...a, status: 'approved' } : a,
               ),
             },
       ),
@@ -264,7 +341,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
           <div
             className="stack-list"
             style={{
-              maxHeight: 360,
+              maxHeight: 460,
               overflowY: 'auto',
               padding: 10,
               background: 'var(--bg-surface-subtle)',
@@ -295,6 +372,18 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
 
                 {turn.actions && turn.actions.length > 0 && (
                   <div className="stack-list" style={{ marginTop: 6 }}>
+                    {turn.actions.filter((a) => !a.status || a.status === 'pending').length >= 2 && (
+                      <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                        <button
+                          type="button"
+                          className="btn btn-safe btn-sm"
+                          onClick={() => handleApproveAllTurn(turn.id, turn.actions!)}
+                        >
+                          <Check size={13} /> Approve All (
+                          {turn.actions.filter((a) => !a.status || a.status === 'pending').length})
+                        </button>
+                      </div>
+                    )}
                     {turn.actions.map((act) => (
                       <div key={act.id} className="list-item-card warn">
                         <div style={{ fontWeight: 700, fontSize: 13 }}>{act.title}</div>

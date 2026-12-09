@@ -2,6 +2,7 @@ interface AssistantContextPayload {
   incidentName: string;
   region: string;
   summary: string;
+  hazards?: { name: string; severity: string; advisory: string }[];
   closedRoads: { name: string; reason?: string }[];
   suppliers: { id: string; name: string; status: string }[];
   inventory: {
@@ -11,6 +12,14 @@ interface AssistantContextPayload {
     category: string;
     netAvailable: number;
     unit: string;
+  }[];
+  orders?: {
+    id: string;
+    supplierId: string;
+    destinationId: string;
+    status: string;
+    totalWeightKg: number;
+    notes: string;
   }[];
   vehicles: {
     id: string;
@@ -34,7 +43,16 @@ interface AssistantContextPayload {
 
 export interface AssistantActionProposal {
   id: string;
-  type: 'assign-dispatch' | 'reroute-delivery' | 'create-request';
+  type:
+    | 'assign-dispatch'
+    | 'reroute-delivery'
+    | 'create-request'
+    | 'update-delivery-status'
+    | 'create-order'
+    | 'update-order-status'
+    | 'scan-all'
+    | 'open-safety-guide'
+    | 'navigate-view';
   title: string;
   summary: string;
   deliveryId?: string;
@@ -42,8 +60,13 @@ export interface AssistantActionProposal {
   vehicleId?: string;
   destinationId?: string;
   inventoryItemId?: string;
+  orderId?: string;
   quantity?: number;
   priority?: 'Critical' | 'High' | 'Standard';
+  newDeliveryStatus?: 'Planned' | 'Ready' | 'In Transit' | 'Delivered' | 'Cancelled';
+  newOrderStatus?: 'Awaiting Approval' | 'Reserved' | 'Dispatched' | 'Delivered' | 'Cancelled';
+  disasterId?: 'flood' | 'earthquake' | 'cyclone' | 'landslide' | 'wildfire' | 'heatwave' | 'outage';
+  targetView?: 'overview' | 'map' | 'offline-maps' | 'safety-guide' | 'supplies' | 'deliveries' | 'activity' | 'settings';
 }
 
 function detectProvider(): {
@@ -66,8 +89,19 @@ function detectProvider(): {
 }
 
 function buildSystemPrompt(context: AssistantContextPayload): string {
-  return `You are the single ReliefGrid AI Assistant helping a beginner coordinate emergency supplies.
-Speak in simple, friendly everyday words (avoid jargon). Never invent IDs, supplies, trucks, or roads that are not in the data below.
+  return `You are ReliefGrid AI — the ONLY AI assistant on ReliefGrid, helping beginners handle ALL disaster relief tasks in one place.
+Speak in simple, friendly everyday words (avoid jargon). Never invent IDs, supplies, trucks, orders, or roads that are not in the data below.
+
+You can do ALL of these works through "proposedActions" (user clicks Approve before changes apply):
+1. "assign-dispatch": assign an available vehicle (maxCapacityKg >= delivery totalWeightKg) and open supplierId to a waiting deliveryId.
+2. "reroute-delivery": send a Delayed or blocked deliveryId onto safe open detour roads.
+3. "create-request": create a new delivery request (title, destinationId, inventoryItemId, quantity, priority).
+4. "update-delivery-status": update a deliveryId to newDeliveryStatus ("Ready" | "In Transit" | "Delivered" | "Cancelled").
+5. "create-order": place a warehouse supply order (supplierId, destinationId, inventoryItemId, quantity <= netAvailable).
+6. "update-order-status": update an existing orderId to newOrderStatus ("Reserved" | "Dispatched" | "Delivered" | "Cancelled").
+7. "scan-all": run a full area scan of floods, closed roads, low supplies, and priorities.
+8. "open-safety-guide": open safety steps for disasterId ("flood" | "earthquake" | "cyclone" | "landslide" | "wildfire" | "heatwave" | "outage").
+9. "navigate-view": open another section ("map" | "offline-maps" | "supplies" | "deliveries" | "activity" | "settings").
 
 Return STRICT JSON only (no markdown fences) matching this shape:
 {
@@ -75,20 +109,25 @@ Return STRICT JSON only (no markdown fences) matching this shape:
   "proposedActions": [
     {
       "id": "ACT-1",
-      "type": "assign-dispatch" | "reroute-delivery" | "create-request",
+      "type": "assign-dispatch",
       "title": "Short action title",
       "summary": "1-sentence explanation",
-      "deliveryId": "existing delivery id when assigning or rerouting",
-      "supplierId": "existing open supplier id when assigning",
-      "vehicleId": "existing available vehicle id whose maxCapacityKg >= delivery totalWeightKg",
-      "destinationId": "existing destination location id when creating a request",
-      "inventoryItemId": "existing inventory item id when creating a request",
+      "deliveryId": "...",
+      "supplierId": "...",
+      "vehicleId": "...",
+      "destinationId": "...",
+      "inventoryItemId": "...",
+      "orderId": "...",
       "quantity": 20,
-      "priority": "Critical" | "High" | "Standard"
+      "priority": "Critical" | "High" | "Standard",
+      "newDeliveryStatus": "In Transit",
+      "newOrderStatus": "Reserved",
+      "disasterId": "flood",
+      "targetView": "offline-maps"
     }
   ]
 }
-If no state change is requested, return "proposedActions": [].
+Only include relevant fields on each action. If no state change is needed, return "proposedActions": [].
 
 Current Workspace Data:
 ${JSON.stringify(context)}`;

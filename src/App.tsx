@@ -265,9 +265,11 @@ export function App() {
               {activeView === 'agents' && (
                 <AgentsView
                   incident={activeIncident}
+                  hazards={incData.hazards}
                   roads={incData.roads}
                   suppliers={incData.suppliers}
                   inventory={incData.inventory}
+                  orders={incData.orders}
                   vehicles={incData.vehicles}
                   deliveries={incData.deliveries}
                   locations={incData.locations}
@@ -290,7 +292,11 @@ export function App() {
                       updateDeliveryStatus(deliveryId, 'In Transit');
                     }
                   }}
+                  onUpdateDeliveryStatus={updateDeliveryStatus}
+                  onCreateOrder={createDraftOrder}
+                  onUpdateOrderStatus={updateOrderStatus}
                   onCreateRequest={createDeliveryRequest}
+                  onOpenSafetyGuide={(id) => handleSelectDisaster(id, true)}
                   onNavigate={navigateTo}
                 />
               )}

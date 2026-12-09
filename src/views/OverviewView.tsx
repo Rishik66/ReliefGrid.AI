@@ -3,11 +3,8 @@ import {
   Activity,
   AlertTriangle,
   ArrowRight,
-  Bot,
-  Check,
   Package,
   Truck,
-  X,
 } from 'lucide-react';
 import type {
   ActivityLogEntry,
@@ -59,11 +56,11 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   vehicles,
   deliveries,
   alerts,
-  recommendations,
+  recommendations: _recommendations,
   activityLog,
   onNavigate,
   onInspectAlert,
-  onDecideRecommendation,
+  onDecideRecommendation: _onDecideRecommendation,
 }) => {
   const totalNetAvailable = inventory.reduce((s, i) => s + getNetAvailableQty(i), 0);
   const totalReserved = inventory.reduce((s, i) => s + i.reservedQty, 0);
@@ -83,8 +80,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
   const availableVehicles = vehicles.filter((v) => v.status === 'Available');
   const inTransitVehicles = vehicles.filter((v) => v.status === 'In Transit');
-
-  const pendingRecs = recommendations.filter((r) => r.status === 'Pending Review');
+  const closedRoadsCount = roads.filter((r) => r.status === 'Closed').length;
+  const openTasks = [...delayedDeliveries, ...needsHelp];
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -156,12 +153,12 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
         <div className="kpi-card">
           <div className="kpi-label">
-            <span>Waiting for Approval</span>
-            <Bot size={15} color="var(--warn-fg)" />
+            <span>Closed Roads</span>
+            <AlertTriangle size={15} color="var(--warn-fg)" />
           </div>
-          <div className="kpi-value tabular">{pendingRecs.length}</div>
+          <div className="kpi-value tabular">{closedRoadsCount}</div>
           <div className="kpi-detail">
-            {roads.filter((r) => r.status === 'Closed').length} closed roads · {hazards.length} danger areas
+            {hazards.length} danger areas · {alerts.length} active alerts
           </div>
         </div>
       </div>
@@ -211,36 +208,39 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             </div>
           </div>
 
-          {/* Simple Suggestions Panel */}
+          {/* Waiting & Delayed Deliveries (operational snapshot) */}
           <div className="card">
             <div className="card-header">
               <div>
                 <h2 className="card-title">
-                  <Bot size={16} />
-                  Suggestions for You
+                  <Truck size={16} />
+                  Deliveries Waiting for Action
                 </h2>
                 <div className="card-subtitle">
-                  Review and approve before any supplies are reserved or trucks are sent
+                  Delayed or waiting deliveries you can handle in Deliveries or ask AI Assistant
                 </div>
               </div>
               <button
                 type="button"
                 className="btn btn-sm"
-                onClick={() => onNavigate('agents')}
+                onClick={() => onNavigate('deliveries')}
               >
-                Open AI Assistant <ArrowRight size={13} />
+                Open Deliveries <ArrowRight size={13} />
               </button>
             </div>
             <div className="card-body">
-              {pendingRecs.length === 0 ? (
+              {openTasks.length === 0 ? (
                 <EmptyPanel
-                  title="Nothing waiting right now"
-                  description="All suggestions have been handled. Click 'Check for Updates' at the top to check again."
+                  title="All deliveries on track"
+                  description="No delayed or unassigned deliveries right now."
                 />
               ) : (
                 <div className="stack-list">
-                  {pendingRecs.slice(0, 3).map((rec) => (
-                    <div key={rec.id} className="list-item-card warn">
+                  {openTasks.slice(0, 3).map((del) => (
+                    <div
+                      key={del.id}
+                      className={`list-item-card ${del.status === 'Delayed' ? 'danger' : 'warn'}`}
+                    >
                       <div
                         style={{
                           display: 'flex',
@@ -250,37 +250,22 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                           flexWrap: 'wrap',
                         }}
                       >
-                        <strong style={{ fontSize: 13.5 }}>{rec.title}</strong>
-                        <span className="tabular" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                          {rec.timestampLabel}
-                        </span>
+                        <strong style={{ fontSize: 13.5 }}>{del.destinationName}</strong>
+                        <StatusBadge
+                          label={del.status}
+                          tone={del.status === 'Delayed' ? 'danger' : 'warn'}
+                        />
                       </div>
-
                       <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
-                        {rec.summary}
+                        {del.title} ({del.totalWeightKg} kg)
                       </div>
-
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 2 }}>
-                        <button
-                          type="button"
-                          className="btn btn-safe btn-sm"
-                          onClick={() => onDecideRecommendation(rec.id, 'accept')}
-                        >
-                          <Check size={13} /> Approve
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-danger-outline btn-sm"
-                          onClick={() => onDecideRecommendation(rec.id, 'reject')}
-                        >
-                          <X size={13} /> Skip
-                        </button>
+                      <div style={{ display: 'flex', gap: 8, marginTop: 2 }}>
                         <button
                           type="button"
                           className="btn btn-sm"
-                          onClick={() => onNavigate('agents', rec.id)}
+                          onClick={() => onNavigate('deliveries', del.id)}
                         >
-                          More Details
+                          Open Delivery <ArrowRight size={13} />
                         </button>
                       </div>
                     </div>
@@ -356,7 +341,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   <Activity size={16} />
                   Recent Updates
                 </h2>
-                <div className="card-subtitle">Latest team and helper actions</div>
+                <div className="card-subtitle">Latest updates from your team and ReliefGrid AI</div>
               </div>
               <button
                 type="button"
@@ -377,7 +362,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   {activityLog.slice(0, 5).map((entry) => (
                     <div key={entry.id} className="list-item-card">
                       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6 }}>
-                        <strong style={{ fontSize: 12.5 }}>{entry.actor}</strong>
+                        <strong style={{ fontSize: 12.5 }}>
+                          {entry.actorType === 'agent' ? 'ReliefGrid AI' : entry.actor}
+                        </strong>
                         <span className="tabular" style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
                           {entry.timestampLabel}
                         </span>

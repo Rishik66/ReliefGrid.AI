@@ -163,7 +163,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="card-header">
             <h2 className="card-title">
               <Shield size={16} />
-              Smart Helper Rules
+              AI Assistant Rules
             </h2>
           </div>
           <div className="card-body" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -188,7 +188,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               />
             </label>
             <div className="list-item-card" style={{ background: 'var(--bg-surface-subtle)', fontSize: 12.5 }}>
-              <strong>Safety Rule:</strong> Helpers always ask you before reserving warehouse stock or sending a truck.
+              <strong>Safety Rule:</strong> ReliefGrid AI always asks you before reserving warehouse stock or sending a truck.
             </div>
           </div>
         </div>
@@ -205,7 +205,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               [
                 ['alertOnCriticalHazards', 'Show alerts when roads or bridges close'],
                 ['alertOnDelayedDeliveries', 'Show alerts when a delivery is delayed'],
-                ['alertOnAgentApprovals', 'Show badge count for waiting suggestions'],
+                ['alertOnAgentApprovals', 'Show badge count on AI Assistant for waiting suggestions'],
               ] as const
             ).map(([key, label]) => (
               <label

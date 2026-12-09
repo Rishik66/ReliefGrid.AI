@@ -319,7 +319,7 @@ export const DeliveriesView: React.FC<DeliveriesViewProps> = ({
         title={selectedDelivery ? `${selectedDelivery.id}: ${selectedDelivery.title}` : ''}
         subtitle={
           selectedDelivery
-            ? `${selectedDelivery.destinationName} · Responsible: ${selectedAgent?.name ?? selectedDelivery.responsibleAgent}`
+            ? `${selectedDelivery.destinationName}${selectedAgent ? ' · ReliefGrid AI' : ''}`
             : undefined
         }
       >
@@ -443,7 +443,7 @@ export const DeliveriesView: React.FC<DeliveriesViewProps> = ({
               <div className="stack-list" style={{ marginTop: 6 }}>
                 {selectedDelivery.stops.length === 0 ? (
                   <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
-                    No route stops planned yet. Use AI Agents or assign a vehicle.
+                    No route stops planned yet. Ask ReliefGrid AI or assign a truck manually.
                   </div>
                 ) : (
                   selectedDelivery.stops.map((stp, i) => (

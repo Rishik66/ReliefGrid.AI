@@ -424,8 +424,8 @@ export function runDemoScenarioCycle(state: ReliefGridState): ReliefGridState {
       {
         id: `t-sim-${nextStep}`,
         timeLabel,
-        actor: 'Demand Triage Agent',
-        detail: 'Triaged simulated incoming replenishment request.',
+        actor: 'ReliefGrid AI',
+        detail: 'Triaged incoming replenishment request.',
       },
     ],
   };
@@ -550,7 +550,7 @@ export function runDemoScenarioCycle(state: ReliefGridState): ReliefGridState {
     id: `LOG-SIM-${nextStep}`,
     incidentId: incId,
     timestampLabel: timeLabel,
-    actor: 'Truck Matcher',
+    actor: 'ReliefGrid AI',
     actorType: 'agent',
     agentId: 'dispatch-coordinator',
     severity: targetDelivery.priority === 'Critical' ? 'high' : 'medium',

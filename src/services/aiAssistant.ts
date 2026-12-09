@@ -1,17 +1,32 @@
 import type {
   DeliveryMission,
+  DeliveryStatus,
+  HazardZone,
   Incident,
   InventoryItem,
   MapLocationNode,
+  NavSection,
+  OrderStatus,
+  ReliefOrder,
   RoadSegment,
   Supplier,
   Vehicle,
 } from '../types/reliefgrid';
+import { SAFETY_GUIDES, type DisasterId } from '../data/safetyGuides';
 import { getNetAvailableQty, getStockStatus } from '../engine/coordinationEngine';
 
 export interface AssistantActionProposal {
   id: string;
-  type: 'assign-dispatch' | 'reroute-delivery' | 'create-request';
+  type:
+    | 'assign-dispatch'
+    | 'reroute-delivery'
+    | 'create-request'
+    | 'update-delivery-status'
+    | 'create-order'
+    | 'update-order-status'
+    | 'scan-all'
+    | 'open-safety-guide'
+    | 'navigate-view';
   title: string;
   summary: string;
   deliveryId?: string;
@@ -19,8 +34,13 @@ export interface AssistantActionProposal {
   vehicleId?: string;
   destinationId?: string;
   inventoryItemId?: string;
+  orderId?: string;
   quantity?: number;
   priority?: 'Critical' | 'High' | 'Standard';
+  newDeliveryStatus?: DeliveryStatus;
+  newOrderStatus?: OrderStatus;
+  disasterId?: DisasterId;
+  targetView?: NavSection;
   status?: 'pending' | 'approved' | 'skipped';
 }
 
@@ -33,9 +53,11 @@ export interface AssistantReply {
 
 export interface AssistantWorkspaceInput {
   incident: Incident;
+  hazards?: HazardZone[];
   roads: RoadSegment[];
   suppliers: Supplier[];
   inventory: InventoryItem[];
+  orders?: ReliefOrder[];
   vehicles: Vehicle[];
   deliveries: DeliveryMission[];
   locations: MapLocationNode[];
@@ -106,11 +128,79 @@ export function runBuiltInAssistant(
     };
   }
 
-  if (q.includes('suppl') || q.includes('stock') || q.includes('water') || q.includes('food') || q.includes('low')) {
+  // Disaster safety help -> instant steps + 1-tap open matching Safety Guide
+  const matchedGuide = SAFETY_GUIDES.find(
+    (g) =>
+      q.includes(g.id) ||
+      q.includes(g.shortLabel.toLowerCase()) ||
+      (g.id === 'cyclone' && (q.includes('storm') || q.includes('hurricane') || q.includes('wind'))) ||
+      (g.id === 'outage' && (q.includes('power') || q.includes('blackout'))),
+  );
+  if (matchedGuide && (q.includes('safety') || q.includes('what should') || q.includes('guide') || q.includes('help'))) {
+    actions.push({
+      id: `ACT-${Date.now()}-guide`,
+      type: 'open-safety-guide',
+      title: `Open ${matchedGuide.name} Safety Guide`,
+      summary: 'Switches your Safety Guide checklist to this emergency (works offline too).',
+      disasterId: matchedGuide.id,
+      status: 'pending',
+    });
+    return {
+      source: 'builtin',
+      provider: 'Built-in ReliefGrid Assistant',
+      reply: `${matchedGuide.name} key steps:\n• ${matchedGuide.doNow.slice(0, 3).join('\n• ')}\nAvoid: ${matchedGuide.doNotDo[0]}`,
+      proposedActions: actions,
+    };
+  }
+
+  // Offline map / navigation requests
+  if (q.includes('offline') || q.includes('download') || q.includes('city map')) {
+    actions.push({
+      id: `ACT-${Date.now()}-offlinemap`,
+      type: 'navigate-view',
+      title: 'Open Offline City Map Saver',
+      summary: 'Lets you save your local city map privately on this device for when the internet goes down.',
+      targetView: 'offline-maps',
+      status: 'pending',
+    });
+    return {
+      source: 'builtin',
+      provider: 'Built-in ReliefGrid Assistant',
+      reply:
+        'You can save your city map privately right on this device before losing internet. Click Approve below to open Offline Maps.',
+      proposedActions: actions,
+    };
+  }
+
+  // Supplies & ordering work
+  if (q.includes('order') || q.includes('restock') || q.includes('suppl') || q.includes('stock') || q.includes('water') || q.includes('food') || q.includes('low')) {
     const openSups = ws.suppliers.filter((s) => s.operatingStatus !== 'Closed');
     const waterStock = ws.inventory
       .filter((i) => i.category === 'Clean Water')
       .reduce((sum, i) => sum + getNetAvailableQty(i), 0);
+
+    const bestSupplyItem = ws.inventory.find((i) => {
+      const sup = openSups.find((s) => s.id === i.supplierId);
+      return sup && getNetAvailableQty(i) >= 40;
+    });
+    const urgentDest =
+      ws.locations.find((l) => l.kind === 'destination') ?? ws.locations[0];
+
+    if (bestSupplyItem && urgentDest && (q.includes('order') || q.includes('restock') || q.includes('prepare'))) {
+      const sup = openSups.find((s) => s.id === bestSupplyItem.supplierId);
+      const qty = Math.min(40, getNetAvailableQty(bestSupplyItem));
+      actions.push({
+        id: `ACT-${Date.now()}-ord`,
+        type: 'create-order',
+        title: `Reserve ${qty} ${bestSupplyItem.unit} of ${bestSupplyItem.name} from ${sup?.name ?? 'Warehouse'}`,
+        summary: `Prepares a supply order for ${urgentDest.name} within safe warehouse stock limits.`,
+        supplierId: bestSupplyItem.supplierId,
+        destinationId: urgentDest.id,
+        inventoryItemId: bestSupplyItem.id,
+        quantity: qty,
+        status: 'pending',
+      });
+    }
 
     return {
       source: 'builtin',
@@ -119,7 +209,7 @@ export function runBuiltInAssistant(
         lowItems.length > 0
           ? `Running low or out: ${lowItems.map((i) => i.name).join(', ')}.`
           : 'All essential supply levels look healthy.'
-      }`,
+      }${actions.length > 0 ? ' I prepared a warehouse supply order below for your approval.' : ''}`,
       proposedActions: actions,
     };
   }
@@ -238,6 +328,11 @@ export async function askReliefGridAssistant(
       incidentName: ws.incident.name,
       region: ws.incident.region,
       summary: ws.incident.summary,
+      hazards: (ws.hazards ?? []).map((h) => ({
+        name: h.name,
+        severity: h.severity,
+        advisory: h.advisory,
+      })),
       closedRoads: ws.roads
         .filter((r) => r.status !== 'Open')
         .map((r) => ({ name: r.name, reason: r.closureReason })),
@@ -253,6 +348,14 @@ export async function askReliefGridAssistant(
         category: i.category,
         netAvailable: getNetAvailableQty(i),
         unit: i.unit,
+      })),
+      orders: (ws.orders ?? []).map((o) => ({
+        id: o.id,
+        supplierId: o.supplierId,
+        destinationId: o.destinationId,
+        status: o.status,
+        totalWeightKg: o.totalWeightKg,
+        notes: o.notes,
       })),
       vehicles: ws.vehicles.map((v) => ({
         id: v.id,
