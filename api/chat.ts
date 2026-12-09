@@ -225,7 +225,7 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const controller = new AbortController();
-  const timeoutHandle = setTimeout(() => controller.abort(), 8000);
+  const timeoutHandle = setTimeout(() => controller.abort(), 15000);
 
   try {
     const body = (await request.json()) as {
@@ -273,7 +273,10 @@ export async function POST(request: Request): Promise<Response> {
 
       if (!rawText) {
         console.error('Gemini SDK error:', lastErr);
-        return jsonWithHeaders({ error: 'Gemini provider request failed' }, 502);
+        return jsonWithHeaders(
+          { error: 'Gemini provider request failed', detail: lastErr.slice(0, 160) },
+          502,
+        );
       }
     } else if (info.provider === 'openai' || info.provider === 'vercel-ai-gateway') {
       const isGateway = info.provider === 'vercel-ai-gateway';
