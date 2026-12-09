@@ -28,6 +28,7 @@ By default, ReliefGrid runs **100% locally in Demo Mode** with no API keys, exte
 - **Deterministic Local AI Agents:** The 6 specialist agents (*Hazard Monitor*, *Supply Matcher*, *Route Safety*, *Demand Triage*, *Dispatch Coordinator*, and *Safety and Audit*) run deterministic local rules and a simulated event loop. No external LLM or inference backend is connected.
 - **Feed Staleness & Confidence Penalties:** Demo feeds intentionally model fresh, delayed/stale, and unavailable states so operators can observe confidence penalties and human-approval gates in action.
 - **Local & Supabase Persistence:** Changes are persisted in `localStorage` by default and can be restored anytime via **Reset to Demo Baseline**. When linked to Supabase (`.env.local`), public demo incident metadata reads from `public.demo_incidents`, and signed-in operators sync workspace snapshots and audit logs to `public.workspace_snapshots` and `public.activity_log_entries` via Row-Level Security.
+- **Private Offline City Map Vault (`Live Map → Offline City Map Vault`):** Operators can search and download their city's OpenStreetMap roads, waterways, hospitals, and shelters while online, stored exclusively in that browser's private `IndexedDB` (`reliefgrid_private_offline_maps_v1`) plus Service Worker app-shell caching (`public/sw.js`). Downloaded city maps are never uploaded to Supabase or shared with other users, and remain available after closing/reopening the site or losing internet access.
 
 ## Supabase Integration
 
