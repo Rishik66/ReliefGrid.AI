@@ -1,6 +1,7 @@
 export type NavSection =
   | 'overview'
   | 'map'
+  | 'offline-maps'
   | 'supplies'
   | 'deliveries'
   | 'agents'

@@ -1,12 +1,14 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { IncidentHeader } from './components/IncidentHeader';
 import { useReliefStore } from './state/useReliefStore';
 import { getStockStatus } from './engine/coordinationEngine';
+import { listOfflineMaps } from './services/offlineMapStorage';
 import { OverviewView } from './views/OverviewView';
 import { LiveMapView } from './views/LiveMapView';
+import { OfflineMapsView } from './views/OfflineMapsView';
 import { SuppliesView } from './views/SuppliesView';
 import { DeliveriesView } from './views/DeliveriesView';
 import { AgentsView } from './views/AgentsView';
@@ -46,6 +48,13 @@ export function App() {
   } = useReliefStore();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [offlineMapsCount, setOfflineMapsCount] = useState(0);
+
+  useEffect(() => {
+    void listOfflineMaps()
+      .then((maps) => setOfflineMapsCount(maps.length))
+      .catch(() => {});
+  }, []);
 
   const activeIncident = useMemo(
     () =>
@@ -118,6 +127,7 @@ export function App() {
         pendingRecommendationsCount={incData.pendingRecs}
         unassignedOrDelayedCount={incData.unassignedOrDelayed}
         lowStockCount={incData.lowStockCount}
+        offlineMapsCount={offlineMapsCount}
       />
 
       <div className="main-area">
@@ -185,6 +195,10 @@ export function App() {
                 />
               )}
 
+              {activeView === 'offline-maps' && (
+                <OfflineMapsView onCountChange={setOfflineMapsCount} />
+              )}
+
               {activeView === 'supplies' && (
                 <SuppliesView
                   suppliers={incData.suppliers}
@@ -218,15 +232,33 @@ export function App() {
 
               {activeView === 'agents' && (
                 <AgentsView
-                  agents={state.agents}
-                  recommendations={incData.recommendations}
-                  agentEvents={incData.agentEvents}
+                  incident={activeIncident}
+                  roads={incData.roads}
                   suppliers={incData.suppliers}
+                  inventory={incData.inventory}
                   vehicles={incData.vehicles}
+                  deliveries={incData.deliveries}
+                  locations={incData.locations}
+                  recommendations={incData.recommendations}
                   focusedRecordId={focusedRecordId}
                   onClearFocus={() => setFocusedRecordId(null)}
                   onTriggerScenario={triggerDemoScenario}
                   onDecideRecommendation={decideRecommendation}
+                  onAssignVehicle={assignVehicleToDelivery}
+                  onRerouteDelivery={(deliveryId) => {
+                    const matchingRec = incData.recommendations.find(
+                      (r) =>
+                        r.status === 'Pending Review' &&
+                        r.proposedAction.type === 'reroute-delivery' &&
+                        r.proposedAction.deliveryId === deliveryId,
+                    );
+                    if (matchingRec) {
+                      decideRecommendation(matchingRec.id, 'accept');
+                    } else {
+                      updateDeliveryStatus(deliveryId, 'In Transit');
+                    }
+                  }}
+                  onCreateRequest={createDeliveryRequest}
                   onNavigate={navigateTo}
                 />
               )}

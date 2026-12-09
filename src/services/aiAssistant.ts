@@ -1,0 +1,313 @@
+import type {
+  DeliveryMission,
+  Incident,
+  InventoryItem,
+  MapLocationNode,
+  RoadSegment,
+  Supplier,
+  Vehicle,
+} from '../types/reliefgrid';
+import { getNetAvailableQty, getStockStatus } from '../engine/coordinationEngine';
+
+export interface AssistantActionProposal {
+  id: string;
+  type: 'assign-dispatch' | 'reroute-delivery' | 'create-request';
+  title: string;
+  summary: string;
+  deliveryId?: string;
+  supplierId?: string;
+  vehicleId?: string;
+  destinationId?: string;
+  inventoryItemId?: string;
+  quantity?: number;
+  priority?: 'Critical' | 'High' | 'Standard';
+  status?: 'pending' | 'approved' | 'skipped';
+}
+
+export interface AssistantReply {
+  source: 'cloud' | 'builtin';
+  provider: string;
+  reply: string;
+  proposedActions: AssistantActionProposal[];
+}
+
+export interface AssistantWorkspaceInput {
+  incident: Incident;
+  roads: RoadSegment[];
+  suppliers: Supplier[];
+  inventory: InventoryItem[];
+  vehicles: Vehicle[];
+  deliveries: DeliveryMission[];
+  locations: MapLocationNode[];
+}
+
+export async function checkServerAiStatus(): Promise<{
+  configured: boolean;
+  provider: string;
+}> {
+  try {
+    const res = await fetch('/api/ai-assistant', { method: 'GET' });
+    if (!res.ok) return { configured: false, provider: 'local' };
+    const data = (await res.json()) as { configured?: boolean; provider?: string };
+    return {
+      configured: Boolean(data.configured),
+      provider: data.provider ?? 'local',
+    };
+  } catch {
+    return { configured: false, provider: 'local' };
+  }
+}
+
+export function runBuiltInAssistant(
+  question: string,
+  ws: AssistantWorkspaceInput,
+): AssistantReply {
+  const q = question.toLowerCase();
+  const closedRoads = ws.roads.filter((r) => r.status === 'Closed');
+  const freeTrucks = ws.vehicles.filter((v) => v.status === 'Available');
+  const lowItems = ws.inventory.filter((i) => {
+    const sup = ws.suppliers.find((s) => s.id === i.supplierId);
+    const st = getStockStatus(i, sup);
+    return st === 'Low Stock' || st === 'Unavailable';
+  });
+  const delayed = ws.deliveries.filter((d) => d.status === 'Delayed');
+  const waiting = ws.deliveries.filter(
+    (d) => d.status === 'Unassigned' || d.status === 'Awaiting Approval',
+  );
+
+  const actions: AssistantActionProposal[] = [];
+
+  if (q.includes('route') || q.includes('road') || q.includes('bridge') || q.includes('delay')) {
+    if (delayed.length > 0) {
+      const target = delayed[0];
+      actions.push({
+        id: `ACT-${Date.now()}-1`,
+        type: 'reroute-delivery',
+        title: `Send ${target.id} (${target.destinationName}) around closed roads`,
+        summary: 'Use open outer roads to safely reach the shelter without crossing closed bridges.',
+        deliveryId: target.id,
+        status: 'pending',
+      });
+    }
+    return {
+      source: 'builtin',
+      provider: 'Built-in ReliefGrid Assistant',
+      reply:
+        closedRoads.length > 0
+          ? `Right now ${closedRoads.map((r) => r.name).join(' and ')} ${
+              closedRoads.length === 1 ? 'is' : 'are'
+            } closed. ${
+              delayed.length > 0
+                ? `${delayed.length} delivery (${delayed[0].destinationName}) is waiting for a detour. You can approve the safe detour below.`
+                : 'All active deliveries are on open roads.'
+            }`
+          : 'All roads in this area are currently open.',
+      proposedActions: actions,
+    };
+  }
+
+  if (q.includes('suppl') || q.includes('stock') || q.includes('water') || q.includes('food') || q.includes('low')) {
+    const openSups = ws.suppliers.filter((s) => s.operatingStatus !== 'Closed');
+    const waterStock = ws.inventory
+      .filter((i) => i.category === 'Clean Water')
+      .reduce((sum, i) => sum + getNetAvailableQty(i), 0);
+
+    return {
+      source: 'builtin',
+      provider: 'Built-in ReliefGrid Assistant',
+      reply: `You have ${waterStock.toLocaleString()} drinking water units ready across ${openSups.length} open warehouses. ${
+        lowItems.length > 0
+          ? `Running low or out: ${lowItems.map((i) => i.name).join(', ')}.`
+          : 'All essential supply levels look healthy.'
+      }`,
+      proposedActions: actions,
+    };
+  }
+
+  if (q.includes('truck') || q.includes('van') || q.includes('assign') || q.includes('driver') || q.includes('deliver')) {
+    const needsDriver = ws.deliveries.find(
+      (d) => d.status === 'Unassigned' || d.status === 'Awaiting Approval',
+    );
+    const openSups = ws.suppliers.filter((s) => s.operatingStatus !== 'Closed');
+
+    if (needsDriver && freeTrucks.length > 0) {
+      const fitTruck =
+        freeTrucks.find((v) => v.maxCapacityKg >= needsDriver.totalWeightKg) ??
+        freeTrucks[0];
+      const fitSupplier =
+        openSups.find((s) =>
+          needsDriver.items.every((line) => {
+            const inv = ws.inventory.find(
+              (i) =>
+                i.supplierId === s.id &&
+                (i.id === line.inventoryItemId || i.category === line.category),
+            );
+            return inv ? getNetAvailableQty(inv) >= line.quantity : false;
+          }),
+        ) ?? openSups[0];
+
+      if (fitTruck && fitSupplier && fitTruck.maxCapacityKg >= needsDriver.totalWeightKg) {
+        actions.push({
+          id: `ACT-${Date.now()}-2`,
+          type: 'assign-dispatch',
+          title: `Send ${fitTruck.callsign} from ${fitSupplier.name} to ${needsDriver.destinationName}`,
+          summary: `Delivers ${needsDriver.totalWeightKg} kg (fits inside ${fitTruck.callsign}'s ${fitTruck.maxCapacityKg} kg limit).`,
+          deliveryId: needsDriver.id,
+          supplierId: fitSupplier.id,
+          vehicleId: fitTruck.id,
+          status: 'pending',
+        });
+      }
+    }
+
+    return {
+      source: 'builtin',
+      provider: 'Built-in ReliefGrid Assistant',
+      reply: `You have ${freeTrucks.length} free truck${freeTrucks.length === 1 ? '' : 's'} (${
+        freeTrucks.map((v) => v.callsign).join(', ') || 'none'
+      }) and ${waiting.length} delivery request${waiting.length === 1 ? '' : 's'} waiting.${
+        actions.length > 0
+          ? ' I matched a truck and warehouse below — click Approve when you are ready.'
+          : ''
+      }`,
+      proposedActions: actions,
+    };
+  }
+
+  // Default full overview & action plan ("What needs help first?" / "Plan everything")
+  if (delayed.length > 0) {
+    actions.push({
+      id: `ACT-${Date.now()}-reroute`,
+      type: 'reroute-delivery',
+      title: `Reroute ${delayed[0].id} (${delayed[0].destinationName})`,
+      summary: 'Send around the closed road using open outer roads.',
+      deliveryId: delayed[0].id,
+      status: 'pending',
+    });
+  }
+  const nextNeed = ws.deliveries.find(
+    (d) => d.status === 'Unassigned' || d.status === 'Awaiting Approval',
+  );
+  if (nextNeed && freeTrucks.length > 0) {
+    const truck = freeTrucks.find((v) => v.maxCapacityKg >= nextNeed.totalWeightKg);
+    const openSup = ws.suppliers.find(
+      (s) =>
+        s.operatingStatus !== 'Closed' &&
+        nextNeed.items.every((line) => {
+          const inv = ws.inventory.find(
+            (i) =>
+              i.supplierId === s.id &&
+              (i.id === line.inventoryItemId || i.category === line.category),
+          );
+          return inv ? getNetAvailableQty(inv) >= line.quantity : false;
+        }),
+    );
+    if (truck && openSup) {
+      actions.push({
+        id: `ACT-${Date.now()}-assign`,
+        type: 'assign-dispatch',
+        title: `Assign ${truck.callsign} to ${nextNeed.destinationName}`,
+        summary: `Uses ${openSup.name} and carries ${nextNeed.totalWeightKg} kg safely.`,
+        deliveryId: nextNeed.id,
+        supplierId: openSup.id,
+        vehicleId: truck.id,
+        status: 'pending',
+      });
+    }
+  }
+
+  return {
+    source: 'builtin',
+    provider: 'Built-in ReliefGrid Assistant',
+    reply: `Here is what needs attention in ${ws.incident.name}: ${closedRoads.length} road(s) closed, ${delayed.length} delivery delayed, ${waiting.length} waiting for approval/driver, and ${freeTrucks.length} free truck(s). ${
+      actions.length > 0
+        ? 'I prepared the next steps below for your approval.'
+        : 'Everything is moving smoothly right now.'
+    }`,
+    proposedActions: actions,
+  };
+}
+
+export async function askReliefGridAssistant(
+  question: string,
+  ws: AssistantWorkspaceInput,
+): Promise<AssistantReply> {
+  const payload = {
+    message: question,
+    context: {
+      incidentName: ws.incident.name,
+      region: ws.incident.region,
+      summary: ws.incident.summary,
+      closedRoads: ws.roads
+        .filter((r) => r.status !== 'Open')
+        .map((r) => ({ name: r.name, reason: r.closureReason })),
+      suppliers: ws.suppliers.map((s) => ({
+        id: s.id,
+        name: s.name,
+        status: s.operatingStatus,
+      })),
+      inventory: ws.inventory.map((i) => ({
+        id: i.id,
+        supplierId: i.supplierId,
+        name: i.name,
+        category: i.category,
+        netAvailable: getNetAvailableQty(i),
+        unit: i.unit,
+      })),
+      vehicles: ws.vehicles.map((v) => ({
+        id: v.id,
+        callsign: v.callsign,
+        status: v.status,
+        maxCapacityKg: v.maxCapacityKg,
+      })),
+      deliveries: ws.deliveries.map((d) => ({
+        id: d.id,
+        title: d.title,
+        destinationName: d.destinationName,
+        priority: d.priority,
+        status: d.status,
+        totalWeightKg: d.totalWeightKg,
+        routeRisk: d.routeRisk,
+        vehicleId: d.vehicleId,
+        supplierName: d.supplierName,
+      })),
+      locations: ws.locations.map((l) => ({
+        id: l.id,
+        name: l.name,
+        kind: l.kind,
+      })),
+    },
+  };
+
+  try {
+    const res = await fetch('/api/ai-assistant', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (res.ok) {
+      const data = (await res.json()) as {
+        configured?: boolean;
+        provider?: string;
+        reply?: string;
+        proposedActions?: AssistantActionProposal[];
+      };
+      if (data.configured && data.reply) {
+        return {
+          source: 'cloud',
+          provider: data.provider ?? 'cloud-ai',
+          reply: data.reply,
+          proposedActions: (data.proposedActions ?? []).map((a, idx) => ({
+            ...a,
+            id: a.id || `CLOUD-${Date.now()}-${idx}`,
+            status: 'pending',
+          })),
+        };
+      }
+    }
+  } catch {
+    // Fallback cleanly to built-in assistant when offline or local dev
+  }
+
+  return runBuiltInAssistant(question, ws);
+}

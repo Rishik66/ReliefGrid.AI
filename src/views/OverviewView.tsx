@@ -183,7 +183,14 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 className="btn btn-sm"
                 onClick={() => onNavigate('map')}
               >
-                Open Map &amp; Offline Cities <ArrowRight size={13} />
+                Open Area Map <ArrowRight size={13} />
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => onNavigate('offline-maps')}
+              >
+                Offline Maps
               </button>
             </div>
             <div className="card-body" style={{ padding: 12 }}>
@@ -221,7 +228,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 className="btn btn-sm"
                 onClick={() => onNavigate('agents')}
               >
-                See All Helpers <ArrowRight size={13} />
+                Open AI Assistant <ArrowRight size={13} />
               </button>
             </div>
             <div className="card-body">

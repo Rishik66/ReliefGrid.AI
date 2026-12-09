@@ -2,6 +2,7 @@ import React from 'react';
 import {
   Activity,
   Bot,
+  Download,
   Home,
   Map,
   Package,
@@ -20,6 +21,7 @@ interface SidebarProps {
   pendingRecommendationsCount: number;
   unassignedOrDelayedCount: number;
   lowStockCount: number;
+  offlineMapsCount: number;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -30,6 +32,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   pendingRecommendationsCount,
   unassignedOrDelayedCount,
   lowStockCount,
+  offlineMapsCount,
 }) => {
   const navItems: {
     id: NavSection;
@@ -39,7 +42,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
     warn?: boolean;
   }[] = [
     { id: 'overview', label: 'Home', icon: <Home size={17} /> },
-    { id: 'map', label: 'Map', icon: <Map size={17} /> },
+    { id: 'map', label: 'Area Map', icon: <Map size={17} /> },
+    {
+      id: 'offline-maps',
+      label: 'Offline Maps',
+      icon: <Download size={17} />,
+      badge: offlineMapsCount > 0 ? offlineMapsCount : undefined,
+    },
     {
       id: 'supplies',
       label: 'Supplies',
@@ -56,7 +65,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     },
     {
       id: 'agents',
-      label: 'Smart Helpers',
+      label: 'AI Assistant',
       icon: <Bot size={17} />,
       badge: pendingRecommendationsCount > 0 ? pendingRecommendationsCount : undefined,
       warn: pendingRecommendationsCount > 0,
@@ -147,7 +156,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <div className="demo-sidebar-note">
             <strong>Offline Ready</strong>
             <br />
-            Save your city map in <strong>Map</strong> so you can still use it if the internet goes down.
+            Save your city in <strong>Offline Maps</strong> so you can still use it if the internet goes down.
           </div>
         </div>
       </aside>

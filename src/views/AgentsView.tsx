@@ -5,25 +5,38 @@ import {
   Check,
   Edit3,
   RefreshCw,
-  ShieldCheck,
+  Send,
+  Sparkles,
   X,
 } from 'lucide-react';
 import type {
-  AgentEvent,
-  AgentProfile,
   AgentRecommendation,
+  DeliveryMission,
+  Incident,
+  InventoryItem,
+  MapLocationNode,
   NavSection,
+  PriorityLevel,
+  RoadSegment,
   Supplier,
   Vehicle,
 } from '../types/reliefgrid';
+import {
+  askReliefGridAssistant,
+  checkServerAiStatus,
+  type AssistantActionProposal,
+} from '../services/aiAssistant';
 import { EmptyPanel, StatusBadge } from '../components/StatusBadge';
 
 interface AgentsViewProps {
-  agents: AgentProfile[];
-  recommendations: AgentRecommendation[];
-  agentEvents: AgentEvent[];
+  incident: Incident;
+  roads: RoadSegment[];
   suppliers: Supplier[];
+  inventory: InventoryItem[];
   vehicles: Vehicle[];
+  deliveries: DeliveryMission[];
+  locations: MapLocationNode[];
+  recommendations: AgentRecommendation[];
   focusedRecordId: string | null;
   onClearFocus: () => void;
   onTriggerScenario: () => void;
@@ -32,25 +45,75 @@ interface AgentsViewProps {
     decision: 'accept' | 'reject',
     overrides?: { vehicleId?: string; supplierId?: string; reason?: string },
   ) => boolean;
+  onAssignVehicle: (deliveryId: string, vehicleId: string) => { ok: boolean; error?: string };
+  onRerouteDelivery: (deliveryId: string) => void;
+  onCreateRequest: (params: {
+    title: string;
+    destinationId: string;
+    priority: PriorityLevel;
+    inventoryItemId: string;
+    quantity: number;
+  }) => { ok: boolean; error?: string };
   onNavigate: (view: NavSection, recordId?: string) => void;
 }
 
+interface ChatTurn {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  sourceLabel?: string;
+  actions?: AssistantActionProposal[];
+}
+
+const QUICK_PROMPTS = [
+  'What needs help first right now?',
+  'Find a safe route for delayed deliveries',
+  'Match a free truck to a waiting delivery',
+  'Which supplies are running low?',
+];
+
 export const AgentsView: React.FC<AgentsViewProps> = ({
-  agents,
-  recommendations,
+  incident,
+  roads,
   suppliers,
+  inventory,
   vehicles,
+  deliveries,
+  locations,
+  recommendations,
   focusedRecordId,
   onClearFocus,
   onTriggerScenario,
   onDecideRecommendation,
+  onAssignVehicle,
+  onRerouteDelivery,
+  onCreateRequest,
   onNavigate,
 }) => {
+  const [aiServerInfo, setAiServerInfo] = useState<{
+    configured: boolean;
+    provider: string;
+  }>({ configured: false, provider: 'local' });
+
+  const [input, setInput] = useState('');
+  const [thinking, setThinking] = useState(false);
+  const [chat, setChat] = useState<ChatTurn[]>([
+    {
+      id: 'welcome',
+      role: 'assistant',
+      text: `Hi! I am your ReliefGrid AI Assistant for ${incident.name}. Ask me anything—I can check floods and closed roads, find supplies, pick safe detours, match trucks, or prepare new requests for your approval.`,
+    },
+  ]);
+
   const [editingRecId, setEditingRecId] = useState<string | null>(null);
   const [editVehicleId, setEditVehicleId] = useState<string>('');
   const [editSupplierId, setEditSupplierId] = useState<string>('');
   const [decisionNote, setDecisionNote] = useState<string>('');
   const [highlightedRecId, setHighlightedRecId] = useState<string | null>(null);
+
+  useEffect(() => {
+    void checkServerAiStatus().then(setAiServerInfo);
+  }, []);
 
   useEffect(() => {
     if (!focusedRecordId) return;
@@ -61,6 +124,85 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
     }
   }, [focusedRecordId, recommendations, onClearFocus]);
 
+  const sendQuestion = async (questionText: string) => {
+    const q = questionText.trim();
+    if (!q || thinking) return;
+
+    const userTurn: ChatTurn = {
+      id: `u-${Date.now()}`,
+      role: 'user',
+      text: q,
+    };
+    setChat((prev) => [...prev, userTurn]);
+    setInput('');
+    setThinking(true);
+
+    try {
+      const reply = await askReliefGridAssistant(q, {
+        incident,
+        roads,
+        suppliers,
+        inventory,
+        vehicles,
+        deliveries,
+        locations,
+      });
+
+      const assistantTurn: ChatTurn = {
+        id: `a-${Date.now()}`,
+        role: 'assistant',
+        text: reply.reply,
+        sourceLabel:
+          reply.source === 'cloud'
+            ? `Cloud AI (${reply.provider})`
+            : 'Built-in Assistant',
+        actions: reply.proposedActions,
+      };
+      setChat((prev) => [...prev, assistantTurn]);
+    } finally {
+      setThinking(false);
+    }
+  };
+
+  const handleChatAction = (
+    turnId: string,
+    action: AssistantActionProposal,
+    decision: 'approved' | 'skipped',
+  ) => {
+    if (decision === 'approved') {
+      if (action.type === 'assign-dispatch' && action.deliveryId && action.vehicleId) {
+        onAssignVehicle(action.deliveryId, action.vehicleId);
+      } else if (action.type === 'reroute-delivery' && action.deliveryId) {
+        onRerouteDelivery(action.deliveryId);
+      } else if (
+        action.type === 'create-request' &&
+        action.destinationId &&
+        action.inventoryItemId
+      ) {
+        onCreateRequest({
+          title: action.title,
+          destinationId: action.destinationId,
+          priority: action.priority ?? 'High',
+          inventoryItemId: action.inventoryItemId,
+          quantity: action.quantity ?? 20,
+        });
+      }
+    }
+
+    setChat((prev) =>
+      prev.map((turn) =>
+        turn.id !== turnId
+          ? turn
+          : {
+              ...turn,
+              actions: turn.actions?.map((a) =>
+                a.id === action.id ? { ...a, status: decision } : a,
+              ),
+            },
+      ),
+    );
+  };
+
   const startEditing = (rec: AgentRecommendation) => {
     setEditingRecId(rec.id);
     setEditVehicleId(rec.proposedAction.vehicleId ?? '');
@@ -70,87 +212,178 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div className="banner banner-info">
-        <div>
-          <strong>Smart Helpers:</strong> These helpers watch roads, supplies, and trucks to suggest safe deliveries. Nothing is ordered or sent until <strong>you click Approve</strong>.
-        </div>
-        <button
-          type="button"
-          className="btn btn-primary btn-sm"
-          onClick={onTriggerScenario}
-        >
-          <RefreshCw size={13} /> Check for New Suggestions
-        </button>
-      </div>
-
-      {/* Simple 6 Helper Cards */}
+      {/* Single Unified AI Assistant Chat */}
       <div className="card">
         <div className="card-header">
           <div>
             <h2 className="card-title">
-              <Bot size={16} />
-              Your 6 Helpers
+              <Bot size={17} />
+              ReliefGrid AI Assistant
             </h2>
             <div className="card-subtitle">
-              Each helper watches one part of your relief work
+              One assistant for everything: road checks, supplies, trucks, routes, and requests
             </div>
           </div>
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={() => onNavigate('settings')}
-          >
-            Helper Settings
-          </button>
+
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <StatusBadge
+              label={
+                aiServerInfo.configured
+                  ? `Cloud AI Ready (${aiServerInfo.provider})`
+                  : 'Built-in Assistant Active'
+              }
+              tone={aiServerInfo.configured ? 'safe' : 'info'}
+            />
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={onTriggerScenario}
+            >
+              <RefreshCw size={13} /> Scan All Updates
+            </button>
+          </div>
         </div>
-        <div className="card-body">
-          <div className="grid-3">
-            {agents.map((agent) => (
-              <div key={agent.id} className="list-item-card">
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                  <div>
-                    <div style={{ fontWeight: 700, fontSize: 14 }}>{agent.name}</div>
-                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                      {agent.shortRole}
-                    </div>
-                  </div>
-                  <StatusBadge
-                    label={agent.status === 'Awaiting Review' ? 'Waiting' : 'Ready'}
-                    tone={agent.status === 'Awaiting Review' ? 'info' : 'safe'}
-                  />
-                </div>
-                <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
-                  {agent.latestFinding}
-                </div>
-              </div>
+
+        <div className="card-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {/* Quick One-Tap Questions */}
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {QUICK_PROMPTS.map((prompt) => (
+              <button
+                key={prompt}
+                type="button"
+                className="btn btn-sm"
+                disabled={thinking}
+                onClick={() => void sendQuestion(prompt)}
+              >
+                <Sparkles size={12} /> {prompt}
+              </button>
             ))}
           </div>
+
+          {/* Conversation History */}
+          <div
+            className="stack-list"
+            style={{
+              maxHeight: 360,
+              overflowY: 'auto',
+              padding: 10,
+              background: 'var(--bg-surface-subtle)',
+              borderRadius: 6,
+              border: '1px solid var(--border-subtle)',
+            }}
+          >
+            {chat.map((turn) => (
+              <div
+                key={turn.id}
+                className="list-item-card"
+                style={{
+                  background: turn.role === 'user' ? 'var(--info-bg)' : '#ffffff',
+                  borderColor: turn.role === 'user' ? 'var(--info-border)' : 'var(--border-subtle)',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                  <strong style={{ fontSize: 12.5 }}>
+                    {turn.role === 'user' ? 'You' : 'ReliefGrid AI Assistant'}
+                  </strong>
+                  {turn.sourceLabel && (
+                    <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                      {turn.sourceLabel}
+                    </span>
+                  )}
+                </div>
+                <div style={{ fontSize: 13.5, whiteSpace: 'pre-wrap' }}>{turn.text}</div>
+
+                {turn.actions && turn.actions.length > 0 && (
+                  <div className="stack-list" style={{ marginTop: 6 }}>
+                    {turn.actions.map((act) => (
+                      <div key={act.id} className="list-item-card warn">
+                        <div style={{ fontWeight: 700, fontSize: 13 }}>{act.title}</div>
+                        <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                          {act.summary}
+                        </div>
+                        {act.status === 'pending' || !act.status ? (
+                          <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
+                            <button
+                              type="button"
+                              className="btn btn-safe btn-sm"
+                              onClick={() => handleChatAction(turn.id, act, 'approved')}
+                            >
+                              <Check size={13} /> Approve
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-danger-outline btn-sm"
+                              onClick={() => handleChatAction(turn.id, act, 'skipped')}
+                            >
+                              <X size={13} /> Skip
+                            </button>
+                          </div>
+                        ) : (
+                          <StatusBadge
+                            label={act.status === 'approved' ? 'Approved' : 'Skipped'}
+                            tone={act.status === 'approved' ? 'safe' : 'neutral'}
+                          />
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+            {thinking && (
+              <div className="list-item-card" style={{ color: 'var(--text-muted)' }}>
+                Checking supplies, roads, and trucks...
+              </div>
+            )}
+          </div>
+
+          {/* Ask Input */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void sendQuestion(input);
+            }}
+            style={{ display: 'flex', gap: 8 }}
+          >
+            <input
+              type="text"
+              className="input"
+              style={{ flex: 1 }}
+              placeholder="Ask the AI Assistant anything (e.g. Which truck can deliver to Cedar Point?)..."
+              aria-label="Ask the ReliefGrid AI Assistant"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+            />
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={thinking || !input.trim()}
+            >
+              <Send size={14} /> Ask
+            </button>
+          </form>
         </div>
       </div>
 
-      {/* Suggestions Waiting for You */}
+      {/* Pending Action Queue */}
       <div className="card">
         <div className="card-header">
           <div>
-            <h2 className="card-title">
-              <ShieldCheck size={16} />
-              Suggestions ({recommendations.length})
-            </h2>
+            <h2 className="card-title">Suggested Actions ({recommendations.length})</h2>
             <div className="card-subtitle">
-              Approve a suggestion, change the truck/warehouse, or skip it
+              Nothing is ordered or sent until you click Approve
             </div>
           </div>
         </div>
         <div className="card-body">
           {recommendations.length === 0 ? (
             <EmptyPanel
-              title="No suggestions right now"
-              description="Click 'Check for New Suggestions' above to see if any deliveries need help."
+              title="No pending actions"
+              description="Ask the AI Assistant above or click 'Scan All Updates' to check for new suggestions."
             />
           ) : (
             <div className="stack-list">
               {recommendations.map((rec) => {
-                const agent = agents.find((a) => a.id === rec.agentId);
                 const isPending = rec.status === 'Pending Review';
                 const isEditing = editingRecId === rec.id;
                 const isHighlighted = highlightedRecId === rec.id;
@@ -174,10 +407,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
                         flexWrap: 'wrap',
                       }}
                     >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                        <span className="badge info">{agent?.name ?? 'Helper'}</span>
-                        <strong style={{ fontSize: 14 }}>{rec.title}</strong>
-                      </div>
+                      <strong style={{ fontSize: 14 }}>{rec.title}</strong>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                         <StatusBadge
                           label={
@@ -205,23 +435,6 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
                     <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
                       <strong>Why:</strong> {rec.explanation}
                     </div>
-
-                    <div
-                      style={{
-                        background: 'var(--bg-surface-subtle)',
-                        padding: '8px 10px',
-                        borderRadius: 4,
-                        fontSize: 12.5,
-                      }}
-                    >
-                      <strong>Checked:</strong> {rec.evidence.join(' · ')}
-                    </div>
-
-                    {rec.decisionReason && (
-                      <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-                        <strong>Note:</strong> {rec.decisionReason}
-                      </div>
-                    )}
 
                     {isPending && isEditing && (
                       <div
