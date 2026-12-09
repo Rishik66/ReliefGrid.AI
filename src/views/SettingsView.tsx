@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Bell, Lock, Plug, RotateCcw, Shield, Sliders } from 'lucide-react';
+import { Bell, Cloud, Lock, Plug, RotateCcw, Shield, Sliders } from 'lucide-react';
 import type {
   AutonomyPolicy,
   DataFeed,
@@ -7,6 +7,7 @@ import type {
   IntegrationEndpoint,
   NotificationPrefs,
 } from '../types/reliefgrid';
+import type { SupabaseSyncStatus } from '../services/supabaseClient';
 import { isFeedStale } from '../engine/coordinationEngine';
 import { StatusBadge, toneForFeedStatus } from '../components/StatusBadge';
 
@@ -17,11 +18,19 @@ interface SettingsViewProps {
   notificationPrefs: NotificationPrefs;
   integrations: IntegrationEndpoint[];
   simulateErrorBanner: boolean;
+  supabaseStatus: SupabaseSyncStatus;
   onUpdateAutonomy: (patch: Partial<AutonomyPolicy>) => void;
   onUpdateNotifications: (patch: Partial<NotificationPrefs>) => void;
   onToggleErrorBanner: (enabled: boolean) => void;
   onRefreshFeeds: () => void;
   onResetDemo: () => void;
+  onSignInCloud: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
+  onSignUpCloud: (
+    email: string,
+    password: string,
+  ) => Promise<{ ok: boolean; needsConfirmation?: boolean; error?: string }>;
+  onSignOutCloud: () => Promise<void>;
+  onSyncNowCloud: () => Promise<void>;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
@@ -31,16 +40,184 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   notificationPrefs,
   integrations,
   simulateErrorBanner,
+  supabaseStatus,
   onUpdateAutonomy,
   onUpdateNotifications,
   onToggleErrorBanner,
   onRefreshFeeds,
   onResetDemo,
+  onSignInCloud,
+  onSignUpCloud,
+  onSignOutCloud,
+  onSyncNowCloud,
 }) => {
   const [confirmReset, setConfirmReset] = useState(false);
+  const [authEmail, setAuthEmail] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
+  const [authBusy, setAuthBusy] = useState(false);
+
+  const handleAuthSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authEmail.trim() || !authPassword) return;
+    setAuthBusy(true);
+    if (authMode === 'signin') {
+      await onSignInCloud(authEmail.trim(), authPassword);
+    } else {
+      await onSignUpCloud(authEmail.trim(), authPassword);
+    }
+    setAuthBusy(false);
+  };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {/* Supabase Cloud Database & Operator Auth */}
+      <div className="card">
+        <div className="card-header">
+          <div>
+            <h2 className="card-title">
+              <Cloud size={16} />
+              Supabase Postgres &amp; Auth Persistence
+            </h2>
+            <div className="card-subtitle">
+              Public demo catalog (`demo_incidents`) reads via publishable key; operator workspaces &amp; audit logs sync per user via Row-Level Security
+            </div>
+          </div>
+          <StatusBadge
+            label={
+              !supabaseStatus.configured
+                ? 'Not Configured'
+                : supabaseStatus.connected
+                  ? 'Connected (Postgres + RLS)'
+                  : 'Connection Error'
+            }
+            tone={
+              !supabaseStatus.configured
+                ? 'neutral'
+                : supabaseStatus.connected
+                  ? 'safe'
+                  : 'danger'
+            }
+          />
+        </div>
+        <div className="card-body">
+          <div className="grid-2">
+            <div className="list-item-card">
+              <div>
+                <strong>Project Endpoint:</strong>{' '}
+                <span className="mono">
+                  {supabaseStatus.projectUrl ?? 'Not set (VITE_SUPABASE_URL)'}
+                </span>
+              </div>
+              <div>
+                <strong>Seed Catalog (`public.demo_incidents`):</strong>{' '}
+                {supabaseStatus.connected ? 'Verified live read' : 'Fallback local baseline'}
+              </div>
+              <div>
+                <strong>Operator Session:</strong>{' '}
+                {supabaseStatus.userEmail
+                  ? `Signed in as ${supabaseStatus.userEmail}`
+                  : 'Not signed in (changes stored in localStorage)'}
+              </div>
+              {supabaseStatus.lastCloudSync && (
+                <div>
+                  <strong>Last Cloud Sync:</strong> {supabaseStatus.lastCloudSync}
+                </div>
+              )}
+              {supabaseStatus.error && (
+                <div style={{ color: 'var(--danger-fg)', fontSize: 12.5 }}>
+                  <strong>Note:</strong> {supabaseStatus.error}
+                </div>
+              )}
+            </div>
+
+            {supabaseStatus.configured && (
+              <div className="list-item-card">
+                {supabaseStatus.userEmail ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <div style={{ fontSize: 13 }}>
+                      Workspace changes and audit entries automatically sync to{' '}
+                      <span className="mono">workspace_snapshots</span> and{' '}
+                      <span className="mono">activity_log_entries</span> under your RLS policy.
+                    </div>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        onClick={() => void onSyncNowCloud()}
+                      >
+                        Sync Workspace Now
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => void onSignOutCloud()}
+                      >
+                        Sign Out
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <form
+                    onSubmit={handleAuthSubmit}
+                    style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <strong style={{ fontSize: 13 }}>
+                        {authMode === 'signin'
+                          ? 'Sign In to Sync Workspace'
+                          : 'Create Operator Account'}
+                      </strong>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() =>
+                          setAuthMode((m) => (m === 'signin' ? 'signup' : 'signin'))
+                        }
+                      >
+                        {authMode === 'signin' ? 'Need an account?' : 'Have an account?'}
+                      </button>
+                    </div>
+                    <div className="grid-2">
+                      <input
+                        type="email"
+                        required
+                        className="input input-sm"
+                        placeholder="operator@example.org"
+                        aria-label="Supabase operator email"
+                        value={authEmail}
+                        onChange={(e) => setAuthEmail(e.target.value)}
+                      />
+                      <input
+                        type="password"
+                        required
+                        minLength={6}
+                        className="input input-sm"
+                        placeholder="Password (min 6 chars)"
+                        aria-label="Supabase operator password"
+                        value={authPassword}
+                        onChange={(e) => setAuthPassword(e.target.value)}
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      className="btn btn-primary btn-sm"
+                      disabled={authBusy}
+                    >
+                      {authBusy
+                        ? 'Authenticating...'
+                        : authMode === 'signin'
+                          ? 'Sign In & Enable Cloud Sync'
+                          : 'Create Account & Enable Sync'}
+                    </button>
+                  </form>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
       {/* Incident Configuration & Demo Persistence */}
       <div className="grid-2">
         <div className="card">

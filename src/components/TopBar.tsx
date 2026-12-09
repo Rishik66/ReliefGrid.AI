@@ -13,6 +13,7 @@ import type {
   OperatorProfile,
   OperationalAlert,
 } from '../types/reliefgrid';
+import type { SupabaseSyncStatus } from '../services/supabaseClient';
 import { StatusBadge, toneForSeverity } from './StatusBadge';
 
 interface TopBarProps {
@@ -21,6 +22,7 @@ interface TopBarProps {
   operator: OperatorProfile;
   alerts: OperationalAlert[];
   staleFeedCount: number;
+  supabaseStatus: SupabaseSyncStatus;
   onOpenMobileMenu: () => void;
   onRefreshFeeds: () => void;
   onChangeRole: (role: OperatorProfile['role']) => void;
@@ -35,6 +37,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   operator,
   alerts,
   staleFeedCount,
+  supabaseStatus,
   onOpenMobileMenu,
   onRefreshFeeds,
   onChangeRole,
@@ -74,6 +77,19 @@ export const TopBar: React.FC<TopBarProps> = ({
           {staleFeedCount > 0 && (
             <span className="badge warn" style={{ marginLeft: 4 }}>
               {staleFeedCount} stale feed{staleFeedCount > 1 ? 's' : ''}
+            </span>
+          )}
+          {supabaseStatus.connected && (
+            <span
+              className="badge safe"
+              style={{ marginLeft: 4 }}
+              title={
+                supabaseStatus.userEmail
+                  ? `Cloud sync active as ${supabaseStatus.userEmail}`
+                  : 'Connected to Supabase demo catalog; sign in in Settings to sync workspace'
+              }
+            >
+              {supabaseStatus.userEmail ? 'Supabase Synced' : 'Supabase DB'}
             </span>
           )}
         </span>

@@ -27,7 +27,13 @@ By default, ReliefGrid runs **100% locally in Demo Mode** with no API keys, exte
 - **Schematic Vector Map:** The interactive map (`SchematicMap`) renders a self-contained SVG schematic with zoom/pan, layer toggles, and estimated route stops. It is **not** live GPS tracking or turn-by-turn GIS routing, and ETAs are estimates only.
 - **Deterministic Local AI Agents:** The 6 specialist agents (*Hazard Monitor*, *Supply Matcher*, *Route Safety*, *Demand Triage*, *Dispatch Coordinator*, and *Safety and Audit*) run deterministic local rules and a simulated event loop. No external LLM or inference backend is connected.
 - **Feed Staleness & Confidence Penalties:** Demo feeds intentionally model fresh, delayed/stale, and unavailable states so operators can observe confidence penalties and human-approval gates in action.
-- **Local Persistence:** Changes to orders, deliveries, recommendations, settings, and the Activity Log are persisted in `localStorage` and can be restored anytime via **Reset to Demo Baseline**.
+- **Local & Supabase Persistence:** Changes are persisted in `localStorage` by default and can be restored anytime via **Reset to Demo Baseline**. When linked to Supabase (`.env.local`), public demo incident metadata reads from `public.demo_incidents`, and signed-in operators sync workspace snapshots and audit logs to `public.workspace_snapshots` and `public.activity_log_entries` via Row-Level Security.
+
+## Supabase Integration
+
+1. Copy `.env.example` to `.env.local` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` (only use a `sb_publishable_...` client key—never place `service_role` or `sb_secret_...` keys in the frontend).
+2. Apply the SQL schema in `supabase/migrations/20261209000001_reliefgrid_schema.sql` to your Supabase Postgres database.
+3. Open **Settings & Feeds** in ReliefGrid to sign in or create an operator account for RLS-protected cloud persistence.
 
 ## Real Integrations Required for Production
 

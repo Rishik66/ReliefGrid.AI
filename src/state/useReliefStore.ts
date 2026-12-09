@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createDemoBaselineState } from '../data/demoData';
 import {
   applyRecommendationDecision,
@@ -9,6 +9,19 @@ import {
   validateOrderDraft,
   validateVehicleAssignment,
 } from '../engine/coordinationEngine';
+import {
+  fetchDemoIncidentsFromSupabase,
+  getCurrentSupabaseUser,
+  isSupabaseConfigured,
+  loadCloudWorkspace,
+  saveCloudWorkspace,
+  signInSupabaseEmail,
+  signOutSupabase,
+  signUpSupabaseEmail,
+  supabase,
+  syncActivityEntriesToCloud,
+  type SupabaseSyncStatus,
+} from '../services/supabaseClient';
 import type {
   ActivityLogEntry,
   AutonomyPolicy,
@@ -52,6 +65,16 @@ export function useReliefStore() {
   const [focusedRecordId, setFocusedRecordId] = useState<string | null>(null);
   const [isLoadingView, setIsLoadingView] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const [supabaseStatus, setSupabaseStatus] = useState<SupabaseSyncStatus>({
+    configured: isSupabaseConfigured,
+    connected: false,
+    projectUrl: (import.meta.env.VITE_SUPABASE_URL as string | undefined) ?? null,
+    userEmail: null,
+    userId: null,
+    lastCloudSync: null,
+    error: null,
+  });
+  const skipNextCloudSave = useRef(false);
 
   useEffect(() => {
     try {
@@ -650,6 +673,144 @@ export function useReliefStore() {
     pushToast('info', 'Reset all demo data and logs to initial Riverbend baseline.');
   }, [pushToast]);
 
+  // Verify Supabase connection & load public demo_incidents + auth session
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) return;
+    let active = true;
+
+    const init = async () => {
+      const { incidents, error } = await fetchDemoIncidentsFromSupabase();
+      if (!active) return;
+      if (error) {
+        setSupabaseStatus((prev) => ({ ...prev, connected: false, error }));
+      } else {
+        setSupabaseStatus((prev) => ({ ...prev, connected: true, error: null }));
+        if (incidents && incidents.length > 0) {
+          setState((prev) => ({ ...prev, incidents }));
+        }
+      }
+
+      const user = await getCurrentSupabaseUser();
+      if (!active || !user) return;
+      setSupabaseStatus((prev) => ({
+        ...prev,
+        userId: user.id,
+        userEmail: user.email ?? null,
+      }));
+      const cloud = await loadCloudWorkspace(user.id);
+      if (active && cloud.state) {
+        skipNextCloudSave.current = true;
+        setState(cloud.state);
+        setSupabaseStatus((prev) => ({
+          ...prev,
+          lastCloudSync: new Date().toLocaleTimeString(),
+        }));
+      }
+    };
+
+    void init();
+
+    const { data: sub } = supabase.auth.onAuthStateChange(async (_event, session) => {
+      const user = session?.user ?? null;
+      setSupabaseStatus((prev) => ({
+        ...prev,
+        userId: user?.id ?? null,
+        userEmail: user?.email ?? null,
+      }));
+      if (user) {
+        const cloud = await loadCloudWorkspace(user.id);
+        if (cloud.state) {
+          skipNextCloudSave.current = true;
+          setState(cloud.state);
+          setSupabaseStatus((prev) => ({
+            ...prev,
+            lastCloudSync: new Date().toLocaleTimeString(),
+          }));
+        }
+      }
+    });
+
+    return () => {
+      active = false;
+      sub.subscription.unsubscribe();
+    };
+  }, []);
+
+  // Debounced sync to Supabase when authenticated
+  useEffect(() => {
+    if (!supabaseStatus.userId || !supabaseStatus.connected) return;
+    if (skipNextCloudSave.current) {
+      skipNextCloudSave.current = false;
+      return;
+    }
+    const uid = supabaseStatus.userId;
+    const timer = window.setTimeout(async () => {
+      const { error } = await saveCloudWorkspace(uid, state);
+      const logRes = await syncActivityEntriesToCloud(uid, state.activityLog);
+      const errMsg = error || logRes.error;
+      setSupabaseStatus((prev) => ({
+        ...prev,
+        lastCloudSync: errMsg ? prev.lastCloudSync : new Date().toLocaleTimeString(),
+        error: errMsg,
+      }));
+    }, 800);
+
+    return () => window.clearTimeout(timer);
+  }, [state, supabaseStatus.userId, supabaseStatus.connected]);
+
+  const signInCloud = useCallback(
+    async (email: string, password: string) => {
+      const res = await signInSupabaseEmail(email, password);
+      if (res.error) {
+        pushToast('error', `Supabase sign-in failed: ${res.error}`);
+        return { ok: false, error: res.error };
+      }
+      pushToast('success', `Signed in to Supabase as ${res.user?.email ?? email}.`);
+      return { ok: true };
+    },
+    [pushToast],
+  );
+
+  const signUpCloud = useCallback(
+    async (email: string, password: string) => {
+      const res = await signUpSupabaseEmail(email, password);
+      if (res.error) {
+        pushToast('error', `Supabase sign-up failed: ${res.error}`);
+        return { ok: false, error: res.error };
+      }
+      if (res.needsConfirmation) {
+        pushToast('info', 'Account created. Check your email to confirm before signing in.');
+      } else {
+        pushToast('success', `Account created & signed in as ${email}.`);
+      }
+      return { ok: true, needsConfirmation: res.needsConfirmation };
+    },
+    [pushToast],
+  );
+
+  const signOutCloud = useCallback(async () => {
+    await signOutSupabase();
+    pushToast('info', 'Signed out of Supabase cloud sync (local demo mode continues).');
+  }, [pushToast]);
+
+  const syncNowToCloud = useCallback(async () => {
+    if (!supabaseStatus.userId) {
+      pushToast('warning', 'Sign in to Supabase in Settings to persist your workspace.');
+      return;
+    }
+    const { error } = await saveCloudWorkspace(supabaseStatus.userId, state);
+    const logRes = await syncActivityEntriesToCloud(supabaseStatus.userId, state.activityLog);
+    const errMsg = error || logRes.error;
+    if (errMsg) {
+      pushToast('error', `Cloud sync failed: ${errMsg}`);
+      setSupabaseStatus((prev) => ({ ...prev, error: errMsg }));
+    } else {
+      const ts = new Date().toLocaleTimeString();
+      setSupabaseStatus((prev) => ({ ...prev, lastCloudSync: ts, error: null }));
+      pushToast('success', `Workspace & audit logs synced to Supabase (${ts}).`);
+    }
+  }, [supabaseStatus.userId, state, pushToast]);
+
   return {
     state,
     activeView,
@@ -657,6 +818,7 @@ export function useReliefStore() {
     setFocusedRecordId,
     isLoadingView,
     toasts,
+    supabaseStatus,
     dismissToast,
     navigateTo,
     setActiveIncident,
@@ -674,5 +836,9 @@ export function useReliefStore() {
     updateNotificationPrefs,
     toggleSimulatedError,
     resetToDemoBaseline,
+    signInCloud,
+    signUpCloud,
+    signOutCloud,
+    syncNowToCloud,
   };
 }

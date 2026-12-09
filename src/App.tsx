@@ -22,6 +22,7 @@ export function App() {
     setFocusedRecordId,
     isLoadingView,
     toasts,
+    supabaseStatus,
     dismissToast,
     navigateTo,
     setActiveIncident,
@@ -39,6 +40,10 @@ export function App() {
     updateNotificationPrefs,
     toggleSimulatedError,
     resetToDemoBaseline,
+    signInCloud,
+    signUpCloud,
+    signOutCloud,
+    syncNowToCloud,
   } = useReliefStore();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -125,6 +130,7 @@ export function App() {
           operator={state.operator}
           alerts={incData.alerts}
           staleFeedCount={incData.staleFeedCount}
+          supabaseStatus={supabaseStatus}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
           onRefreshFeeds={refreshDemoFeeds}
           onChangeRole={setOperatorRole}
@@ -269,11 +275,16 @@ export function App() {
                   notificationPrefs={state.notificationPrefs}
                   integrations={state.integrations}
                   simulateErrorBanner={state.simulateErrorBanner}
+                  supabaseStatus={supabaseStatus}
                   onUpdateAutonomy={updateAutonomyPolicy}
                   onUpdateNotifications={updateNotificationPrefs}
                   onToggleErrorBanner={toggleSimulatedError}
                   onRefreshFeeds={refreshDemoFeeds}
                   onResetDemo={resetToDemoBaseline}
+                  onSignInCloud={signInCloud}
+                  onSignUpCloud={signUpCloud}
+                  onSignOutCloud={signOutCloud}
+                  onSyncNowCloud={syncNowToCloud}
                 />
               )}
             </>
